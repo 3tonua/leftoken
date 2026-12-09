@@ -1,5 +1,4 @@
 import Foundation
-import os
 
 /// Claude Code subscription limits.
 ///
@@ -13,19 +12,12 @@ public final class ClaudeProvider: Provider {
     static let betaHeader = "oauth-2025-04-20"
     static let signInHint = "Run `claude` and sign in."
     static let expiredHint = "Open Claude Code to refresh it."
-    /// Backoff after HTTP 429 when the server sends no Retry-After.
-    static let defaultRateLimitCooldown: TimeInterval = 5 * 60
 
     private let readCredentials: @Sendable () throws -> ClaudeCredentials
     private let transport: any HTTPTransport
     private let now: @Sendable () -> Date
-
-    private struct State {
-        var rateLimitedUntil: Date?
-        /// After a denied Keychain prompt, don't prompt again until the user asks.
-        var keychainDenied = false
-    }
-    private let state = OSAllocatedUnfairLock(initialState: State())
+    /// After a denied Keychain prompt or a 429, automatic polls stay quiet until the user asks.
+    private let backoff = FetchBackoff()
 
     public convenience init() {
         let reader = ClaudeCredentialsReader()
@@ -44,18 +36,14 @@ public final class ClaudeProvider: Provider {
 
     public func fetch(_ trigger: FetchTrigger) async throws -> UsageSnapshot {
         let now = now()
-        let current = state.withLock { $0 }
-        if trigger == .automatic {
-            if current.keychainDenied { throw ProviderError.keychainDenied }
-            if let until = current.rateLimitedUntil, until > now { throw ProviderError.rateLimited(until: until) }
-        }
+        try backoff.check(trigger, now: now)
 
         let credentials: ClaudeCredentials
         do {
             credentials = try readCredentials()
-            state.withLock { $0.keychainDenied = false }
+            backoff.recordAccessGranted()
         } catch ProviderError.keychainDenied {
-            state.withLock { $0.keychainDenied = true }
+            backoff.recordAccessDenied()
             throw ProviderError.keychainDenied
         }
         if credentials.isExpired(now: now) {
@@ -65,14 +53,12 @@ public final class ClaudeProvider: Provider {
         let (data, response) = try await transport.data(for: Self.request(token: credentials.accessToken))
         switch response.statusCode {
         case 200:
-            state.withLock { $0.rateLimitedUntil = nil }
+            backoff.recordSuccess()
             return try ClaudeUsageResponse.decode(data).snapshot(planName: credentials.planName, fetchedAt: now)
         case 401:
             throw ProviderError.tokenExpired(hint: Self.expiredHint)
         case 429:
-            let until = Self.retryAfter(response, now: now) ?? now.addingTimeInterval(Self.defaultRateLimitCooldown)
-            state.withLock { $0.rateLimitedUntil = until }
-            throw ProviderError.rateLimited(until: until)
+            throw backoff.recordRateLimit(response, now: now)
         default:
             throw ProviderError.http(status: response.statusCode)
         }
@@ -86,18 +72,6 @@ public final class ClaudeProvider: Provider {
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         request.setValue(AppInfo.userAgent, forHTTPHeaderField: "User-Agent")
         return request
-    }
-
-    /// `Retry-After` as seconds or an HTTP date.
-    static func retryAfter(_ response: HTTPURLResponse, now: Date) -> Date? {
-        guard let raw = response.value(forHTTPHeaderField: "Retry-After")?.trimmingCharacters(in: .whitespaces),
-              !raw.isEmpty else { return nil }
-        if let seconds = TimeInterval(raw), seconds >= 0 { return now.addingTimeInterval(seconds) }
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.timeZone = TimeZone(secondsFromGMT: 0)
-        formatter.dateFormat = "EEE',' dd MMM yyyy HH':'mm':'ss zzz"
-        return formatter.date(from: raw)
     }
 }
 

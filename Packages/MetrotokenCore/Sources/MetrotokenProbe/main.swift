@@ -35,8 +35,11 @@ func describe(_ value: Any, indent: String = "") -> String {
 
 do {
     if args.contains("--shape") {
-        guard id == .claude else { print("--shape is only implemented for claude"); exit(2) }
-        let (status, body) = try await ClaudeProvider.fetchRawUsage()
+        let (status, body) = switch id {
+        case .claude: try await ClaudeProvider.fetchRawUsage()
+        case .codex: try await CodexProvider.fetchRawUsage()
+        case .antigravity: { print("--shape is not implemented for antigravity"); exit(2) }()
+        }
         print("HTTP \(status)")
         if let json = try? JSONSerialization.jsonObject(with: body) {
             print(describe(json))

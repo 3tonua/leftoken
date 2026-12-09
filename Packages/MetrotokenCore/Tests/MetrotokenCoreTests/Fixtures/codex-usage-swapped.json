@@ -1,0 +1,7 @@
+{
+  "plan_type": "free_workspace",
+  "rate_limit": {
+    "primary_window": { "limit_window_seconds": 604800, "reset_after_seconds": 3600, "used_percent": 90 },
+    "secondary_window": null
+  }
+}

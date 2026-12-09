@@ -1,0 +1,88 @@
+import Foundation
+
+/// Codex (ChatGPT plan) limits.
+///
+/// Reads Codex CLI's sign-in from `~/.codex/auth.json` and calls the ChatGPT backend's
+/// `GET /backend-api/wham/usage` — the same data as `/status` in Codex.
+/// Unofficial endpoint, checked against CodexBar (github.com/steipete/CodexBar, MIT) in December 2026.
+public final class CodexProvider: Provider {
+    public let id = ProviderID.codex
+
+    static let signInHint = "Run `codex login` and sign in with ChatGPT."
+    static let apiKeyModeHint = "Codex uses an API key, which has no plan limits. Sign in with ChatGPT to see them."
+    static let expiredHint = "Open Codex to refresh it."
+
+    private let readCredentials: @Sendable () throws -> CodexCredentials
+    private let usageURL: @Sendable () -> URL
+    private let transport: any HTTPTransport
+    private let now: @Sendable () -> Date
+    private let backoff = FetchBackoff()
+
+    public convenience init() {
+        let home = CodexHome()
+        self.init(
+            readCredentials: { try home.readCredentials() },
+            usageURL: { home.usageURL() },
+            transport: URLSessionTransport(),
+            now: { .now }
+        )
+    }
+
+    init(
+        readCredentials: @escaping @Sendable () throws -> CodexCredentials,
+        usageURL: @escaping @Sendable () -> URL,
+        transport: any HTTPTransport,
+        now: @escaping @Sendable () -> Date
+    ) {
+        self.readCredentials = readCredentials
+        self.usageURL = usageURL
+        self.transport = transport
+        self.now = now
+    }
+
+    public func fetch(_ trigger: FetchTrigger) async throws -> UsageSnapshot {
+        let now = now()
+        try backoff.check(trigger, now: now)
+
+        let credentials = try readCredentials()
+        if credentials.isExpired(now: now) {
+            throw ProviderError.tokenExpired(hint: Self.expiredHint)
+        }
+
+        let (data, response) = try await transport.data(for: Self.request(url: usageURL(), credentials: credentials))
+        switch response.statusCode {
+        case 200:
+            backoff.recordSuccess()
+            return try CodexUsageResponse.decode(data).snapshot(fetchedAt: now)
+        case 401, 403:
+            throw ProviderError.tokenExpired(hint: Self.expiredHint)
+        case 429:
+            throw backoff.recordRateLimit(response, now: now)
+        default:
+            throw ProviderError.http(status: response.statusCode)
+        }
+    }
+
+    static func request(url: URL, credentials: CodexCredentials) -> URLRequest {
+        var request = URLRequest(url: url)
+        request.httpMethod = "GET"
+        request.setValue("Bearer \(credentials.accessToken)", forHTTPHeaderField: "Authorization")
+        if let accountID = credentials.accountID {
+            request.setValue(accountID, forHTTPHeaderField: "ChatGPT-Account-Id")
+        }
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.setValue(AppInfo.userAgent, forHTTPHeaderField: "User-Agent")
+        return request
+    }
+}
+
+extension CodexProvider {
+    /// Raw response body, for diagnostics (`metrotoken-probe`). Never logs the token.
+    public static func fetchRawUsage() async throws -> (status: Int, body: Data) {
+        let home = CodexHome()
+        let credentials = try home.readCredentials()
+        let (data, response) = try await URLSessionTransport()
+            .data(for: request(url: home.usageURL(), credentials: credentials))
+        return (response.statusCode, data)
+    }
+}

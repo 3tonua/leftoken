@@ -38,8 +38,13 @@ Before implementing any adapter, verify current endpoints/response format agains
   Rules: read Keychain via Security.framework (system prompt → "Always Allow"); do NOT use the `/usr/bin/security`
   trick that skips the prompt. Never refresh the token (would rotate Claude Code's refresh token) — expired → error.
   429 → back off (Retry-After or 5 min) for automatic polls; manual refresh bypasses. Honest User-Agent works.
-- **Codex / ChatGPT**: Codex CLI auth (`~/.codex/auth.json`) → ChatGPT backend rate limits:
-  primary (5h) / secondary (weekly) — same data as `/status`.
+- **Codex** ✅ implemented (`Providers/Codex/`, verified live Dec 2026): `$CODEX_HOME/auth.json` or
+  `~/.codex/auth.json` (`tokens.access_token`, `tokens.account_id`; expiry from the JWT `exp`; API-key mode has no
+  plan limits) → `GET https://chatgpt.com/backend-api/wham/usage` with `ChatGPT-Account-Id` (base URL from
+  `chatgpt_base_url` in `config.toml`; non-ChatGPT bases use `/api/codex/usage`). `rate_limit.primary_window` /
+  `secondary_window`: `used_percent` (int), `reset_at` (unix s), `reset_after_seconds`, `limit_window_seconds` —
+  identify windows by length (18000 = 5h, 604800 = week), not position. `plan_type` → plan name.
+  Same rules as Claude: never refresh/rewrite `auth.json`; 401/403 → "open Codex"; shared `FetchBackoff` for 429.
 - **Antigravity**: local language server process `language_server_macos_arm`; read `--extension_server_port`
   (the working port is usually the adjacent one) and `--csrf_token` from process args →
   `POST https://127.0.0.1:{port}/exa.language_server_pb.LanguageServerService/GetUserStatus`.

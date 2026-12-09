@@ -186,6 +186,6 @@ private final class CredentialsSource: @unchecked Sendable {
     @Test func retryAfterAsHTTPDate() {
         let response = HTTPURLResponse(url: ClaudeProvider.usageURL, statusCode: 429, httpVersion: nil,
                                        headerFields: ["Retry-After": "Wed, 15 Jan 2027 08:00:00 GMT"])!
-        #expect(ClaudeProvider.retryAfter(response, now: now) != nil)
+        #expect(FetchBackoff.retryAfter(response, now: now) != nil)
     }
 }

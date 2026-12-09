@@ -2,7 +2,7 @@
 
 Your AI coding limits in the menu bar: 5-hour and weekly quotas for up to three tools at once, with a pace indicator.
 
-> Work in progress. **Claude** works with real data. Codex and Antigravity are next.
+> Work in progress. **Claude** and **Codex** work with real data. Antigravity is next.
 
 ## How to read the icon
 

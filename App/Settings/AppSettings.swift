@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import MetrotokenCore
 import Observation
 
@@ -26,6 +26,9 @@ final class AppSettings {
     var iconStyle: IconStyle {
         didSet { defaults.set(iconStyle.rawValue, forKey: Keys.iconStyle) }
     }
+    var ringStyle: RingStyle {
+        didSet { defaults.set(ringStyle.rawValue, forKey: Keys.ringStyle) }
+    }
     /// Show mock data for every tool instead of calling providers (UI work, screenshots).
     var useDemoData: Bool {
         didSet { defaults.set(useDemoData, forKey: Keys.useDemoData) }
@@ -42,6 +45,7 @@ final class AppSettings {
         pollMinutes = Self.pollIntervalChoices.contains(minutes) ? minutes : 3
         antigravityPool = defaults.string(forKey: Keys.antigravityPool).flatMap(AntigravityPool.init(rawValue:)) ?? .claudeGPT
         iconStyle = defaults.string(forKey: Keys.iconStyle).flatMap(IconStyle.init(rawValue:)) ?? .monochrome
+        ringStyle = defaults.string(forKey: Keys.ringStyle).flatMap(RingStyle.init(rawValue:)) ?? .status
         useDemoData = defaults.object(forKey: Keys.useDemoData) as? Bool ?? false
     }
 
@@ -64,10 +68,11 @@ final class AppSettings {
         static let antigravityPool = "antigravityPool"
         static let useDemoData = "useDemoData"
         static let iconStyle = "iconStyle"
+        static let ringStyle = "ringStyle"
     }
 }
 
-/// How the provider glyph in the center of the ring is drawn. The ring itself always uses status colors.
+/// How the provider glyph in the center of the ring is drawn.
 enum IconStyle: String, CaseIterable, Identifiable {
     /// Follows the menu bar appearance.
     case monochrome
@@ -83,6 +88,35 @@ enum IconStyle: String, CaseIterable, Identifiable {
         case .monochromeDark: "Monochrome dark"
         case .monochromeLight: "Monochrome light"
         case .color: "Color"
+        }
+    }
+}
+
+extension IconStyle {
+    /// Single color for the glyph (and a monochrome ring); `nil` for the color logo.
+    var tint: NSColor? {
+        switch self {
+        case .monochrome: .labelColor // resolved against the menu bar appearance at draw time
+        case .monochromeDark: .black
+        case .monochromeLight: .white
+        case .color: nil
+        }
+    }
+}
+
+/// How the ring arcs are colored.
+enum RingStyle: String, CaseIterable, Identifiable {
+    /// Green / yellow / red by how much is left.
+    case status
+    /// Same single color as the tool icon (menu bar color, dark or light); fill vs. track shows what is left.
+    case monochrome
+
+    var id: String { rawValue }
+
+    var displayName: String {
+        switch self {
+        case .status: "Status (green, yellow, red)"
+        case .monochrome: "Monochrome (same as tool icon)"
         }
     }
 }

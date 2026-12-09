@@ -14,6 +14,7 @@ enum RingRenderer {
         layout: RingLayout,
         provider: ProviderID,
         iconStyle: IconStyle,
+        ringStyle: RingStyle = .status,
         dimmed: Bool,
         bundle: Bundle = .main
     ) -> NSImage {
@@ -21,7 +22,7 @@ enum RingRenderer {
             ?? bundle.image(forResource: provider.glyphAssetName) // e.g. no color version
         let image = NSImage(size: size, flipped: true) { rect in
             guard let ctx = NSGraphicsContext.current?.cgContext else { return false }
-            draw(layout: layout, glyph: glyph, iconStyle: iconStyle, dimmed: dimmed, in: rect, ctx: ctx)
+            draw(layout: layout, glyph: glyph, iconStyle: iconStyle, ringStyle: ringStyle, dimmed: dimmed, in: rect, ctx: ctx)
             return true
         }
         image.isTemplate = false
@@ -30,7 +31,10 @@ enum RingRenderer {
     }
 
     /// `rect` is in a flipped (y-down) space, so arc angles use the SVG convention directly.
-    private static func draw(layout: RingLayout, glyph: NSImage?, iconStyle: IconStyle, dimmed: Bool, in rect: NSRect, ctx: CGContext) {
+    private static func draw(
+        layout: RingLayout, glyph: NSImage?, iconStyle: IconStyle, ringStyle: RingStyle,
+        dimmed: Bool, in rect: NSRect, ctx: CGContext
+    ) {
         let center = CGPoint(x: rect.midX, y: rect.midY)
         // Inset by the pace dot, which is wider than the stroke, so it is not clipped.
         let radius = (min(rect.width, rect.height) - paceDotDiameter - 0.5) / 2
@@ -40,15 +44,25 @@ enum RingRenderer {
         ctx.setLineWidth(lineWidth)
         ctx.setLineCap(.round)
 
+        // Monochrome ring: one color (the icon's, or the menu bar's for the color logo); the track is
+        // the same color, faint, so the fill alone shows what is left.
+        let mono: NSColor? = ringStyle == .monochrome ? (iconStyle.tint ?? .labelColor) : nil
+        let track = (mono ?? .labelColor).withAlphaComponent(mono == nil ? 0.22 : 0.3)
+
         for segment in layout.segments {
-            stroke(segment.arc, from: 0, to: 1, color: NSColor.labelColor.withAlphaComponent(0.22), center: center, radius: radius, ctx: ctx)
+            stroke(segment.arc, from: 0, to: 1, color: track, center: center, radius: radius, ctx: ctx)
             if let status = segment.status, segment.fillFraction > 0.005 {
-                stroke(segment.arc, from: 0, to: segment.fillFraction, color: color(for: status), center: center, radius: radius, ctx: ctx)
+                stroke(segment.arc, from: 0, to: segment.fillFraction, color: mono ?? color(for: status), center: center, radius: radius, ctx: ctx)
             }
         }
         for segment in layout.segments {
             if let pace = segment.paceFraction {
-                drawPaceDot(at: point(on: segment.arc, fraction: pace, center: center, radius: radius), ctx: ctx)
+                let at = point(on: segment.arc, fraction: pace, center: center, radius: radius)
+                if let mono {
+                    drawKnockoutPaceDot(at: at, color: mono, ctx: ctx)
+                } else {
+                    drawPaceDot(at: at, ctx: ctx)
+                }
             }
         }
 
@@ -100,15 +114,21 @@ enum RingRenderer {
         ctx.setLineWidth(lineWidth)
     }
 
+    /// A same-colored dot would vanish on a same-colored fill, so cut a transparent gap around it.
+    private static func drawKnockoutPaceDot(at point: CGPoint, color: NSColor, ctx: CGContext) {
+        let gap = paceDotDiameter + 1.6
+        ctx.saveGState()
+        ctx.setBlendMode(.clear)
+        ctx.fillEllipse(in: CGRect(x: point.x - gap / 2, y: point.y - gap / 2, width: gap, height: gap))
+        ctx.restoreGState()
+        let d = paceDotDiameter - 0.4
+        ctx.setFillColor(color.cgColor)
+        ctx.fillEllipse(in: CGRect(x: point.x - d / 2, y: point.y - d / 2, width: d, height: d))
+    }
+
     private static func drawGlyph(_ glyph: NSImage, style: IconStyle, in rect: CGRect, alpha: CGFloat) {
         let fitted = aspectFit(glyph.size, in: rect)
-        let tint: NSColor? = switch style {
-        case .monochrome: .labelColor // resolved against the menu bar appearance at draw time
-        case .monochromeDark: .black
-        case .monochromeLight: .white
-        case .color: nil
-        }
-        guard let tint else {
+        guard let tint = style.tint else {
             glyph.draw(in: fitted, from: .zero, operation: .sourceOver, fraction: alpha, respectFlipped: true, hints: nil)
             return
         }

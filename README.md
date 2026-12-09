@@ -13,6 +13,8 @@ Your AI coding limits in the menu bar: 5-hour and weekly quotas for up to three 
 - Tools with a single window show one continuous arc.
 - Click an icon for exact percentages and reset times.
 - The tool logo in the center can be monochrome (following the menu bar, or forced dark or light) or in color. Set this in Settings.
+- Prefer a quieter look? Set **Ring colors** to Monochrome: the arcs take the logo's color (for example, white),
+  and the fill alone shows what is left.
 
 ## Privacy
 

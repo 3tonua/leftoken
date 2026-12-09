@@ -27,13 +27,14 @@ final class StatusItemController: NSObject {
         )
     }
 
-    func update(state: UsageStore.ProviderState, showNumber: Bool, iconStyle: IconStyle, now: Date = .now) {
+    func update(state: UsageStore.ProviderState, showNumber: Bool, iconStyle: IconStyle, ringStyle: RingStyle, now: Date = .now) {
         guard let button = item.button else { return }
         let layout = RingLayout(snapshot: state.snapshot, now: now)
         button.image = RingRenderer.image(
             layout: layout,
             provider: id,
             iconStyle: iconStyle,
+            ringStyle: ringStyle,
             dimmed: state.isStale || state.snapshot == nil
         )
 

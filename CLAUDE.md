@@ -17,6 +17,8 @@ Open source (MIT), portfolio project. Repo: github.com/3tonua/metrotoken
   - Bottom arc = weekly window, ~30% (133° → 47° over the bottom).
   - ~2pt gap between arcs, round line caps.
 - Fill = **remaining** %, left to right. Color by status: >50% green, 20–50% yellow, <20% red. Track is gray.
+  Optional monochrome ring (setting, user-approved Dec 2026): fill in the icon's color, faint track, pace dot cut out
+  with a transparent gap so it stays visible on the fill.
 - White dot on bottom arc = expected remaining by elapsed time of the week (pace). Fill left of dot = burning faster than schedule.
   Computed from the weekly window's reset time; no history needed.
 - Provider glyph in the center is monochrome (template image); only status uses color.
@@ -80,7 +82,8 @@ Before implementing any adapter, verify current endpoints/response format agains
   Never edit the generated image sets by hand. Mono = template PDF; color = PDF, or PNG @1–3x when the SVG
   uses filters (CoreSVG can't render blur). Assets are looked up by name (`claude`, `claude-color`).
 - Icon style setting: monochrome (follows menu bar) / dark / light / color — affects only the center glyph;
-  ring colors always mean status.
+  ring colors mean status unless the separate "Ring colors: Monochrome" setting is on (then the ring uses the glyph's
+  tint; the color logo falls back to the menu bar color).
 
 ```bash
 xcodegen generate                                   # after adding/removing files or editing project.yml

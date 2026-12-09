@@ -73,8 +73,9 @@ final class StatusBarController {
     private func render() {
         let showNumber = settings.showFiveHourNumber
         let iconStyle = settings.iconStyle
+        let ringStyle = settings.ringStyle
         for (id, item) in items {
-            item.update(state: store.state(for: id), showNumber: showNumber, iconStyle: iconStyle)
+            item.update(state: store.state(for: id), showNumber: showNumber, iconStyle: iconStyle, ringStyle: ringStyle)
         }
     }
 }

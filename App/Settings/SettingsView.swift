@@ -24,6 +24,9 @@ struct SettingsView: View {
                 Picker("Tool icon", selection: $settings.iconStyle) {
                     ForEach(IconStyle.allCases) { Text($0.displayName).tag($0) }
                 }
+                Picker("Ring colors", selection: $settings.ringStyle) {
+                    ForEach(RingStyle.allCases) { Text($0.displayName).tag($0) }
+                }
                 Toggle("Show 5-hour remaining next to the icon", isOn: $settings.showFiveHourNumber)
                 Picker("Refresh every", selection: $settings.pollMinutes) {
                     ForEach(AppSettings.pollIntervalChoices, id: \.self) { Text("\($0) min").tag($0) }

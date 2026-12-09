@@ -1,0 +1,98 @@
+import Foundation
+import Observation
+
+/// Polls providers and keeps the latest result for each, including the last good snapshot after an error.
+@MainActor
+@Observable
+public final class UsageStore {
+    public struct ProviderState: Equatable, Sendable {
+        public var snapshot: UsageSnapshot?
+        public var lastError: String?
+        public var lastAttempt: Date?
+        public var isRefreshing = false
+
+        public init() {}
+
+        /// The shown data is from an earlier fetch because the latest one failed.
+        public var isStale: Bool { lastError != nil }
+    }
+
+    public private(set) var providers: [any Provider]
+    public private(set) var states: [ProviderID: ProviderState] = [:]
+    public var pollInterval: Duration
+
+    @ObservationIgnored private var pollTask: Task<Void, Never>?
+
+    public init(providers: [any Provider], pollInterval: Duration = .seconds(180)) {
+        self.providers = providers
+        self.pollInterval = pollInterval
+    }
+
+    public func state(for id: ProviderID) -> ProviderState {
+        states[id] ?? ProviderState()
+    }
+
+    /// Replaces the provider list; drops state of providers no longer present.
+    public func setProviders(_ newProviders: [any Provider]) {
+        providers = newProviders
+        let ids = Set(newProviders.map(\.id))
+        states = states.filter { ids.contains($0.key) }
+    }
+
+    public func refreshAll() async {
+        await withTaskGroup(of: Void.self) { group in
+            for provider in providers {
+                group.addTask { await self.refresh(provider) }
+            }
+        }
+    }
+
+    public func refresh(_ id: ProviderID) async {
+        guard let provider = providers.first(where: { $0.id == id }) else { return }
+        await refresh(provider)
+    }
+
+    private func refresh(_ provider: any Provider) async {
+        let id = provider.id
+        var state = self.state(for: id)
+        state.isRefreshing = true
+        states[id] = state
+
+        let result: Result<UsageSnapshot, any Error>
+        do {
+            result = .success(try await provider.fetch())
+        } catch {
+            result = .failure(error)
+        }
+
+        // The provider may have been removed while fetching.
+        guard providers.contains(where: { $0.id == id }) else { return }
+        state = self.state(for: id)
+        state.isRefreshing = false
+        state.lastAttempt = .now
+        switch result {
+        case .success(let snapshot):
+            state.snapshot = snapshot
+            state.lastError = nil
+        case .failure(let error):
+            state.lastError = error.localizedDescription
+        }
+        states[id] = state
+    }
+
+    public func startPolling() {
+        pollTask?.cancel()
+        pollTask = Task { [weak self] in
+            while !Task.isCancelled {
+                await self?.refreshAll()
+                guard let interval = self?.pollInterval else { return }
+                try? await Task.sleep(for: interval)
+            }
+        }
+    }
+
+    public func stopPolling() {
+        pollTask?.cancel()
+        pollTask = nil
+    }
+}

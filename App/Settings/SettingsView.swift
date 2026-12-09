@@ -1,0 +1,47 @@
+import MetrotokenCore
+import SwiftUI
+
+struct SettingsView: View {
+    @Bindable var settings: AppSettings
+
+    var body: some View {
+        Form {
+            Section {
+                ForEach(ProviderID.allCases) { id in
+                    Toggle(id.displayName, isOn: Binding(
+                        get: { settings.isEnabled(id) },
+                        set: { settings.setEnabled(id, $0) }
+                    ))
+                    .disabled(!settings.isEnabled(id) && settings.enabledProviders.count >= AppSettings.maxProviders)
+                }
+            } header: {
+                Text("Menu bar")
+            } footer: {
+                Text("Up to \(AppSettings.maxProviders) tools, one icon each.")
+            }
+
+            Section("Display") {
+                Toggle("Show 5-hour remaining next to the icon", isOn: $settings.showFiveHourNumber)
+                Picker("Refresh every", selection: $settings.pollMinutes) {
+                    ForEach(AppSettings.pollIntervalChoices, id: \.self) { Text("\($0) min").tag($0) }
+                }
+                Toggle("Use demo data", isOn: $settings.useDemoData)
+            }
+
+            Section("Antigravity") {
+                Picker("Quota pool", selection: $settings.antigravityPool) {
+                    ForEach(AntigravityPool.allCases) { Text($0.displayName).tag($0) }
+                }
+            }
+
+            Section {
+                Text("Metrotoken reads your existing sign-ins locally and only sends them to each tool's own usage endpoint. Nothing is stored or sent anywhere else.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .formStyle(.grouped)
+        .frame(width: 420)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+}

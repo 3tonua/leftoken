@@ -1,0 +1,75 @@
+# Metrotoken
+
+macOS menu bar app showing AI coding tool usage limits. SwiftUI, macOS 14+, no Dock icon (LSUIElement).
+Open source (MIT), portfolio project. Repo: github.com/3tonua/metrotoken
+
+> Your AI coding limits in the menu bar: 5-hour and weekly quotas for up to three tools at once, with a pace indicator.
+
+## Why (vs. CodexBar)
+- CodexBar shows only one provider in the menu bar; the user uses several.
+- Can't see 5h and weekly limits at once; "5h 92%" text format is awkward.
+- On a budget plan every percent matters; work is planned around 5-hour windows.
+
+## Icon design (approved — don't change without asking)
+- Up to 3 providers, one `NSStatusItem` each.
+- Two-arc ring around the provider icon:
+  - Top arc = 5h window, ~70% of the circle (SVG coords: 155° → 25° clockwise over the top).
+  - Bottom arc = weekly window, ~30% (133° → 47° over the bottom).
+  - ~2pt gap between arcs, round line caps.
+- Fill = **remaining** %, left to right. Color by status: >50% green, 20–50% yellow, <20% red. Track is gray.
+- White dot on bottom arc = expected remaining by elapsed time of the week (pace). Fill left of dot = burning faster than schedule.
+  Computed from the weekly window's reset time; no history needed.
+- Provider glyph in the center is monochrome (template image); only status uses color.
+- Optional: 5h remaining number to the right of the ring.
+- Click → SwiftUI popover with exact % and time until reset.
+- Provider with a single window (weekly-only or daily-only) → one continuous arc.
+- Constraints: menu bar height ~24pt, icon ~22pt; width matters on notched MacBooks.
+
+## Data sources (all unofficial, may break → one adapter per provider)
+Before implementing any adapter, verify current endpoints/response format against CodexBar sources
+(github.com/steipete/CodexBar, MIT). If code is copied, keep its copyright notice.
+
+- **Claude**: Claude Code OAuth token from Keychain → `GET https://api.anthropic.com/api/oauth/usage`,
+  fields `five_hour` / `seven_day` (`utilization`, `resets_at`). Ultra has no 5h window.
+- **Codex / ChatGPT**: Codex CLI auth (`~/.codex/auth.json`) → ChatGPT backend rate limits:
+  primary (5h) / secondary (weekly) — same data as `/status`.
+- **Antigravity**: local language server process `language_server_macos_arm`; read `--extension_server_port`
+  (the working port is usually the adjacent one) and `--csrf_token` from process args →
+  `POST https://127.0.0.1:{port}/exa.language_server_pb.LanguageServerService/GetUserStatus`.
+  Works only while Antigravity runs. Separate pools (Gemini vs Claude/GPT) → pool picker in settings.
+  **Never use Antigravity's OAuth client** (ToS / ban risk).
+- Later: Gemini CLI (daily quota), Grok (weekly pool, no public API), Cursor / Copilot (monthly).
+
+## Architecture
+- Swift Package `MetrotokenCore`:
+  - Models: `UsageSnapshot` → windows (`kind`: fiveHour / weekly / daily, `remainingPercent`, `resetsAt`).
+  - `protocol Provider { func fetch() async throws -> UsageSnapshot }`.
+  - Adapters: Claude, Codex, Antigravity. Unit tests for response parsing (fixture JSON).
+- App target: `NSStatusItem` per provider, ring rendered to `NSImage` via Core Graphics, SwiftUI popover, settings.
+- Polling every 2–5 min + manual refresh; on error keep showing last data, dimmed.
+
+## Repository layout & commands
+- `project.yml` — XcodeGen spec; `Metrotoken.xcodeproj` is generated and gitignored.
+- `App/` — app target: `StatusBar/` (StatusBarController, StatusItemController, RingRenderer, ProviderFactory),
+  `Popover/`, `Settings/` (AppSettings in UserDefaults, SettingsView).
+- `Packages/MetrotokenCore/` — models, `Provider` protocol, adapters (`Providers/`), `RingLayout` (pure arc math), `UsageStore`.
+- Ring geometry/math lives in Core (`RingLayout`, tested); `RingRenderer` only draws it.
+- Demo mode (`MockProvider`) is on by default until real adapters exist.
+
+```bash
+xcodegen generate                                   # after adding/removing files or editing project.yml
+xcodebuild -project Metrotoken.xcodeproj -scheme Metrotoken build
+cd Packages/MetrotokenCore && swift test            # unit tests (Swift Testing)
+```
+
+## Privacy rule
+Tokens are only read locally and used for the provider's own endpoint — never sent elsewhere, never stored.
+State this explicitly in README.
+
+## Roadmap
+1. MVP: Claude, Codex, Antigravity.
+2. README with GIF, signed/notarized release, Homebrew cask.
+
+## Working agreements
+- Communicate with the user in Russian; code, comments, commits and docs in English.
+- Propose a plan and wait for approval before larger code changes.

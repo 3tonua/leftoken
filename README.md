@@ -1,2 +1,39 @@
-# metrotoken
+# Metrotoken
+
 Your AI coding limits in the menu bar: 5-hour and weekly quotas for up to three tools at once, with a pace indicator.
+
+> Work in progress. The menu bar UI works with demo data; real data adapters (Claude, Codex, Antigravity) are next.
+
+## How to read the icon
+
+- **Top arc**: the 5-hour window. **Bottom arc**: the weekly window.
+- The fill shows what is **left**, from left to right. Green means more than 50% left, yellow 20–50%, red under 20%.
+- **White dot** on the weekly arc: how much should be left if you spread usage evenly across the week.
+  If the fill stops left of the dot, you are spending faster than that.
+- Tools with a single window show one continuous arc.
+- Click an icon for exact percentages and reset times.
+
+## Privacy
+
+Metrotoken reads your existing sign-ins (for example, Claude Code's token in the Keychain or `~/.codex/auth.json`)
+**only on your Mac**, and sends them only to that tool's own usage endpoint. It never stores your tokens and never sends them anywhere else.
+
+## Building
+
+Requires Xcode 16+ and [XcodeGen](https://github.com/yonaskolb/XcodeGen).
+
+```bash
+brew install xcodegen
+xcodegen generate
+open Metrotoken.xcodeproj
+```
+
+Unit tests: `cd Packages/MetrotokenCore && swift test`.
+
+## Credits
+
+Data-source research builds on [CodexBar](https://github.com/steipete/CodexBar) (MIT).
+
+## License
+
+MIT, see [LICENSE](LICENSE).

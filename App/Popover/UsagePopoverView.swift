@@ -1,0 +1,113 @@
+import MetrotokenCore
+import SwiftUI
+
+struct UsagePopoverView: View {
+    let id: ProviderID
+    let store: UsageStore
+    let settings: AppSettings
+
+    var body: some View {
+        let state = store.state(for: id)
+        TimelineView(.periodic(from: .now, by: 30)) { context in
+            VStack(alignment: .leading, spacing: 12) {
+                header(state)
+                if let snapshot = state.snapshot {
+                    ForEach(snapshot.windows, id: \.kind) { window in
+                        WindowRow(window: window, now: context.date)
+                    }
+                } else if state.lastError == nil {
+                    ProgressView().controlSize(.small).frame(maxWidth: .infinity)
+                }
+                if let error = state.lastError {
+                    Label(state.snapshot == nil ? error : "Showing earlier data — \(error)",
+                          systemImage: "exclamationmark.triangle")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Divider()
+                footer(state, now: context.date)
+            }
+            .padding(14)
+            .frame(width: 280)
+        }
+    }
+
+    private func header(_ state: UsageStore.ProviderState) -> some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(id.displayName).font(.headline)
+            if let plan = state.snapshot?.planName {
+                Text(plan).font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer()
+            if settings.useDemoData {
+                Text("Demo").font(.caption2).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func footer(_ state: UsageStore.ProviderState, now: Date) -> some View {
+        HStack {
+            if let updated = state.snapshot?.fetchedAt {
+                Text("Updated \(updated, format: .relative(presentation: .named))")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+            Button {
+                Task { await store.refresh(id) }
+            } label: {
+                Image(systemName: "arrow.clockwise")
+            }
+            .disabled(state.isRefreshing)
+            .help("Refresh")
+            SettingsLink {
+                Image(systemName: "gearshape")
+            }
+            .simultaneousGesture(TapGesture().onEnded { NSApp.activate() })
+            .help("Settings")
+            Button {
+                NSApp.terminate(nil)
+            } label: {
+                Image(systemName: "power")
+            }
+            .help("Quit Metrotoken")
+        }
+        .buttonStyle(.borderless)
+    }
+}
+
+private struct WindowRow: View {
+    let window: UsageWindow
+    let now: Date
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(window.kind.displayName).font(.subheadline)
+                Spacer()
+                Text("\(Int(window.remainingPercent.rounded()))% left")
+                    .font(.subheadline.monospacedDigit().weight(.semibold))
+            }
+            ProgressView(value: window.remainingPercent, total: 100)
+                .tint(Color(nsColor: RingRenderer.color(for: window.status)))
+            HStack {
+                if let resetsAt = window.resetsAt {
+                    Text("Resets in \(TimeRemainingFormatter.string(until: resetsAt, now: now))")
+                }
+                Spacer()
+                if let expected = window.expectedRemainingPercent(now: now), window.kind == .weekly {
+                    Text(paceText(expected: expected))
+                }
+            }
+            .font(.caption)
+            .foregroundStyle(.secondary)
+        }
+    }
+
+    /// Positive delta = more left than schedule.
+    private func paceText(expected: Double) -> String {
+        let delta = Int((window.remainingPercent - expected).rounded())
+        if delta == 0 { return "On pace" }
+        return delta > 0 ? "\(delta)% under pace" : "\(-delta)% over pace"
+    }
+}

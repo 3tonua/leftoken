@@ -1,0 +1,45 @@
+name: Metrotoken
+options:
+  bundleIdPrefix: com.3tonua
+  deploymentTarget:
+    macOS: "14.0"
+  createIntermediateGroups: true
+
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+
+packages:
+  MetrotokenCore:
+    path: Packages/MetrotokenCore
+
+targets:
+  Metrotoken:
+    type: application
+    platform: macOS
+    sources:
+      - App
+    dependencies:
+      - package: MetrotokenCore
+    info:
+      path: App/Resources/Info.plist
+      properties:
+        LSUIElement: true
+        CFBundleDisplayName: Metrotoken
+        LSApplicationCategoryType: public.app-category.developer-tools
+        NSHumanReadableCopyright: "© 2026 Anton Ivanov. MIT License."
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.3tonua.metrotoken
+        GENERATE_INFOPLIST_FILE: NO
+        # No App Sandbox: the app reads other tools' Keychain items, ~/.codex and process arguments.
+        ENABLE_HARDENED_RUNTIME: YES
+        # Ad-hoc signing for local builds; release signing is configured later.
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: "-"
+        DEVELOPMENT_TEAM: ""
+        SWIFT_STRICT_CONCURRENCY: complete
+        ENABLE_USER_SCRIPT_SANDBOXING: YES
+        DEAD_CODE_STRIPPING: YES

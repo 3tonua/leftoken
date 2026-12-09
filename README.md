@@ -2,7 +2,7 @@
 
 Your AI coding limits in the menu bar: 5-hour and weekly quotas for up to three tools at once, with a pace indicator.
 
-> Work in progress. **Claude** and **Codex** work with real data. Antigravity is next.
+> Work in progress. **Claude**, **Codex** and **Antigravity** work with real data.
 
 ## How to read the icon
 
@@ -19,6 +19,9 @@ Your AI coding limits in the menu bar: 5-hour and weekly quotas for up to three 
 Metrotoken reads your existing sign-ins (for example, Claude Code's token in the Keychain or `~/.codex/auth.json`)
 **only on your Mac**, and sends them only to that tool's own usage endpoint. It never stores your tokens and never sends them anywhere else.
 It also never refreshes or changes them, so it cannot sign you out of your tools.
+
+Antigravity is read from the app's own local server on `127.0.0.1`, so it only updates while Antigravity is running.
+Metrotoken does not use Antigravity's Google sign-in.
 
 The first time Metrotoken reads Claude Code's token, macOS asks for permission to access the "Claude Code-credentials" Keychain item.
 Choose **Always Allow**. If the token has expired, open Claude Code once and Metrotoken will pick up the fresh token.

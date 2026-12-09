@@ -26,7 +26,7 @@ final class AppSettings {
     var iconStyle: IconStyle {
         didSet { defaults.set(iconStyle.rawValue, forKey: Keys.iconStyle) }
     }
-    /// Show mock data instead of calling providers (until real adapters exist).
+    /// Show mock data for every tool instead of calling providers (UI work, screenshots).
     var useDemoData: Bool {
         didSet { defaults.set(useDemoData, forKey: Keys.useDemoData) }
     }
@@ -42,7 +42,7 @@ final class AppSettings {
         pollMinutes = Self.pollIntervalChoices.contains(minutes) ? minutes : 3
         antigravityPool = defaults.string(forKey: Keys.antigravityPool).flatMap(AntigravityPool.init(rawValue:)) ?? .claudeGPT
         iconStyle = defaults.string(forKey: Keys.iconStyle).flatMap(IconStyle.init(rawValue:)) ?? .monochrome
-        useDemoData = defaults.object(forKey: Keys.useDemoData) as? Bool ?? true
+        useDemoData = defaults.object(forKey: Keys.useDemoData) as? Bool ?? false
     }
 
     func isEnabled(_ id: ProviderID) -> Bool { enabledProviders.contains(id) }

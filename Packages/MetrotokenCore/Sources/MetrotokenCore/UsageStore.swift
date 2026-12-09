@@ -39,20 +39,22 @@ public final class UsageStore {
         states = states.filter { ids.contains($0.key) }
     }
 
-    public func refreshAll() async {
+    /// Refreshes every provider; polling uses `.automatic`, a "refresh all" button would use `.user`.
+    public func refreshAll(_ trigger: FetchTrigger = .automatic) async {
         await withTaskGroup(of: Void.self) { group in
             for provider in providers {
-                group.addTask { await self.refresh(provider) }
+                group.addTask { await self.refresh(provider, trigger) }
             }
         }
     }
 
-    public func refresh(_ id: ProviderID) async {
+    /// Manual refresh of one provider (popover button): bypasses backoffs.
+    public func refresh(_ id: ProviderID, _ trigger: FetchTrigger = .user) async {
         guard let provider = providers.first(where: { $0.id == id }) else { return }
-        await refresh(provider)
+        await refresh(provider, trigger)
     }
 
-    private func refresh(_ provider: any Provider) async {
+    private func refresh(_ provider: any Provider, _ trigger: FetchTrigger) async {
         let id = provider.id
         var state = self.state(for: id)
         state.isRefreshing = true
@@ -60,7 +62,7 @@ public final class UsageStore {
 
         let result: Result<UsageSnapshot, any Error>
         do {
-            result = .success(try await provider.fetch())
+            result = .success(try await provider.fetch(trigger))
         } catch {
             result = .failure(error)
         }

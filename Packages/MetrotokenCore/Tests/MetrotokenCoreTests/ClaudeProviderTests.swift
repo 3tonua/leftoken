@@ -1,0 +1,191 @@
+import Foundation
+import Testing
+@testable import MetrotokenCore
+
+private func fixture(_ name: String) throws -> Data {
+    let url = try #require(Bundle.module.url(forResource: name, withExtension: "json", subdirectory: "Fixtures"))
+    return try Data(contentsOf: url)
+}
+
+@Suite struct ClaudeCredentialsTests {
+    @Test func parsesClaudeCodePayload() throws {
+        let json = """
+        {"claudeAiOauth":{"accessToken":" tok ","refreshToken":"r","expiresAt":1800000000000,
+          "scopes":["user:inference","user:profile"],"subscriptionType":"max","rateLimitTier":"default_claude_max_20x"}}
+        """
+        let credentials = try ClaudeCredentials.parse(Data(json.utf8))
+        #expect(credentials.accessToken == "tok")
+        #expect(credentials.expiresAt == Date(timeIntervalSince1970: 1_800_000_000))
+        #expect(credentials.planName == "Max 20x")
+    }
+
+    @Test func missingOAuthMeansNotSignedIn() {
+        #expect(throws: ProviderError.notAuthenticated(hint: ClaudeProvider.signInHint)) {
+            try ClaudeCredentials.parse(Data(#"{"mcpOAuth":{}}"#.utf8))
+        }
+    }
+
+    @Test(arguments: [
+        ("pro", "default_claude_pro", "Pro"),
+        ("max", "default_claude_max_5x", "Max 5x"),
+        ("team", nil, "Team"),
+    ] as [(String, String?, String)])
+    func planNames(type: String, tier: String?, expected: String) {
+        let credentials = ClaudeCredentials(accessToken: "t", expiresAt: nil, subscriptionType: type, rateLimitTier: tier)
+        #expect(credentials.planName == expected)
+    }
+
+    @Test func fileTakesPrecedenceAndHonorsConfigDir() {
+        let reader = ClaudeCredentialsReader(environment: ["CLAUDE_CONFIG_DIR": "/tmp/cc"], homeDirectory: URL(fileURLWithPath: "/Users/x"))
+        #expect(reader.credentialsFileURL.path == "/tmp/cc/.credentials.json")
+        let defaultReader = ClaudeCredentialsReader(environment: [:], homeDirectory: URL(fileURLWithPath: "/Users/x"))
+        #expect(defaultReader.credentialsFileURL.path == "/Users/x/.claude/.credentials.json")
+    }
+}
+
+@Suite struct ClaudeUsageResponseTests {
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+
+    @Test func parsesBothWindows() throws {
+        let snapshot = try ClaudeUsageResponse.decode(fixture("claude-usage")).snapshot(planName: "Pro", fetchedAt: now)
+        #expect(snapshot.planName == "Pro")
+        let five = try #require(snapshot.window(.fiveHour))
+        // Precise utilization wins over the rounded one.
+        #expect(abs(five.remainingPercent - 63.4) < 0.0001)
+        #expect(five.resetsAt?.timeIntervalSince1970 == 1_796_856_000.099288) // microseconds kept
+        let week = try #require(snapshot.weeklyWindow)
+        #expect(week.remainingPercent == 38.5)
+        #expect(week.resetsAt.map { Int($0.timeIntervalSince1970) } == 1_797_256_800)
+    }
+
+    @Test func nullFiveHourGivesWeeklyOnly() throws {
+        let snapshot = try ClaudeUsageResponse.decode(fixture("claude-usage-no-five-hour")).snapshot(planName: nil, fetchedAt: now)
+        #expect(snapshot.windows.map(\.kind) == [.weekly])
+        #expect(snapshot.weeklyWindow?.remainingPercent == 92)
+    }
+
+    @Test func dateFormats() {
+        #expect(ClaudeUsageResponse.parseDate("2026-12-09T23:00:00.412000+00:00") != nil)
+        #expect(ClaudeUsageResponse.parseDate("2026-12-09T23:00:00+02:00") == ClaudeUsageResponse.parseDate("2026-12-09T21:00:00Z"))
+        #expect(ClaudeUsageResponse.parseDate("tomorrow") == nil)
+    }
+
+    @Test func emptyResponseIsAnError() {
+        #expect(throws: ProviderError.self) {
+            try ClaudeUsageResponse.decode(Data("{}".utf8)).snapshot(planName: nil, fetchedAt: now)
+        }
+    }
+}
+
+/// Returns canned responses and records requests.
+private final class FakeTransport: HTTPTransport, @unchecked Sendable {
+    private let lock = NSLock()
+    private var responses: [(Int, [String: String], Data)]
+    private(set) var requests: [URLRequest] = []
+
+    init(_ responses: [(Int, [String: String], Data)]) { self.responses = responses }
+
+    func data(for request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        let next = lock.withLock {
+            requests.append(request)
+            return responses.isEmpty ? nil : responses.removeFirst()
+        }
+        guard let (status, headers, body) = next else { throw URLError(.notConnectedToInternet) }
+        let response = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: headers)!
+        return (body, response)
+    }
+
+    var requestCount: Int { lock.withLock { requests.count } }
+}
+
+private final class CredentialsSource: @unchecked Sendable {
+    private let lock = NSLock()
+    private var _result: Result<ClaudeCredentials, ProviderError>
+    private(set) var reads = 0
+    init(_ result: Result<ClaudeCredentials, ProviderError>) { _result = result }
+    var result: Result<ClaudeCredentials, ProviderError> {
+        get { lock.withLock { _result } }
+        set { lock.withLock { _result = newValue } }
+    }
+    func read() throws -> ClaudeCredentials {
+        try lock.withLock { reads += 1; return try _result.get() }
+    }
+}
+
+@Suite struct ClaudeProviderTests {
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    var validCredentials: ClaudeCredentials {
+        ClaudeCredentials(accessToken: "secret", expiresAt: now + 3600, subscriptionType: "pro", rateLimitTier: nil)
+    }
+
+    private func provider(_ source: CredentialsSource, _ transport: FakeTransport) -> ClaudeProvider {
+        let now = now
+        return ClaudeProvider(readCredentials: { try source.read() }, transport: transport, now: { now })
+    }
+
+    @Test func sendsTokenAndBetaHeader() async throws {
+        let transport = FakeTransport([(200, [:], try fixture("claude-usage"))])
+        let snapshot = try await provider(CredentialsSource(.success(validCredentials)), transport).fetch(.automatic)
+        #expect(snapshot.windows.count == 2)
+        let request = try #require(transport.requests.first)
+        #expect(request.url == ClaudeProvider.usageURL)
+        #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer secret")
+        #expect(request.value(forHTTPHeaderField: "anthropic-beta") == "oauth-2025-04-20")
+        #expect(request.value(forHTTPHeaderField: "User-Agent")?.hasPrefix("Metrotoken/") == true)
+    }
+
+    @Test func expiredTokenIsNotSent() async {
+        var expired = validCredentials
+        expired.expiresAt = now - 1
+        let transport = FakeTransport([])
+        await #expect(throws: ProviderError.tokenExpired(hint: ClaudeProvider.expiredHint)) {
+            try await provider(CredentialsSource(.success(expired)), transport).fetch(.automatic)
+        }
+        #expect(transport.requestCount == 0)
+    }
+
+    @Test func unauthorizedMeansExpired() async {
+        let transport = FakeTransport([(401, [:], Data())])
+        await #expect(throws: ProviderError.tokenExpired(hint: ClaudeProvider.expiredHint)) {
+            try await provider(CredentialsSource(.success(validCredentials)), transport).fetch(.automatic)
+        }
+    }
+
+    @Test func rateLimitBacksOffAutomaticPollsButNotManualRefresh() async throws {
+        let transport = FakeTransport([
+            (429, ["Retry-After": "120"], Data()),
+            (200, [:], try fixture("claude-usage")),
+        ])
+        let claude = provider(CredentialsSource(.success(validCredentials)), transport)
+
+        await #expect(throws: ProviderError.rateLimited(until: now + 120)) { try await claude.fetch(.automatic) }
+        // Still blocked: no request is made.
+        await #expect(throws: ProviderError.rateLimited(until: now + 120)) { try await claude.fetch(.automatic) }
+        #expect(transport.requestCount == 1)
+        // The user can force it.
+        _ = try await claude.fetch(.user)
+        #expect(transport.requestCount == 2)
+    }
+
+    @Test func deniedKeychainIsNotPromptedAgainAutomatically() async throws {
+        let source = CredentialsSource(.failure(.keychainDenied))
+        let transport = FakeTransport([(200, [:], try fixture("claude-usage"))])
+        let claude = provider(source, transport)
+
+        await #expect(throws: ProviderError.keychainDenied) { try await claude.fetch(.automatic) }
+        await #expect(throws: ProviderError.keychainDenied) { try await claude.fetch(.automatic) }
+        #expect(source.reads == 1)
+
+        source.result = .success(validCredentials)
+        _ = try await claude.fetch(.user)
+        #expect(source.reads == 2)
+        _ = try? await claude.fetch(.automatic) // allowed again; the transport is empty, so it throws
+        #expect(source.reads == 3)
+    }
+
+    @Test func retryAfterAsHTTPDate() {
+        let response = HTTPURLResponse(url: ClaudeProvider.usageURL, statusCode: 429, httpVersion: nil,
+                                       headerFields: ["Retry-After": "Wed, 15 Jan 2027 08:00:00 GMT"])!
+        #expect(ClaudeProvider.retryAfter(response, now: now) != nil)
+    }
+}

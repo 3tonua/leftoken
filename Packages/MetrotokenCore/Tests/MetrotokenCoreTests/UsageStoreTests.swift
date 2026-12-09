@@ -15,7 +15,7 @@ private final class Switch: @unchecked Sendable {
 private struct FlakyProvider: Provider {
     let id = ProviderID.codex
     let toggle: Switch
-    func fetch() async throws -> UsageSnapshot {
+    func fetch(_ trigger: FetchTrigger) async throws -> UsageSnapshot {
         if toggle.fail { throw ProviderError.http(status: 500) }
         return MockProvider.demoSnapshot(for: id)
     }

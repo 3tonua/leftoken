@@ -1,17 +1,30 @@
 import Foundation
 
+/// Why a fetch happens. Providers may skip work for automatic polls (rate-limit backoff, a denied
+/// Keychain prompt) but should always try again when the user asks.
+public enum FetchTrigger: Sendable, Equatable {
+    case automatic
+    case user
+}
+
 /// A source of usage data for one AI tool.
 ///
 /// All data sources are unofficial and may break, so each provider lives in its own adapter.
 /// Credentials are only read locally and sent to the provider's own endpoint — never stored or sent elsewhere.
 public protocol Provider: Sendable {
     var id: ProviderID { get }
-    func fetch() async throws -> UsageSnapshot
+    func fetch(_ trigger: FetchTrigger) async throws -> UsageSnapshot
 }
 
 public enum ProviderError: Error, Equatable, Sendable, LocalizedError {
     case notImplemented
-    case notAuthenticated
+    /// No credentials found; `hint` tells the user how to sign in.
+    case notAuthenticated(hint: String)
+    /// The user denied (or has not yet allowed) Keychain access.
+    case keychainDenied
+    /// The stored token has expired and only the tool itself may refresh it.
+    case tokenExpired(hint: String)
+    case rateLimited(until: Date?)
     case notRunning
     case http(status: Int)
     case unexpectedResponse(String)
@@ -19,10 +32,54 @@ public enum ProviderError: Error, Equatable, Sendable, LocalizedError {
     public var errorDescription: String? {
         switch self {
         case .notImplemented: "Not implemented yet"
-        case .notAuthenticated: "Not signed in"
+        case .notAuthenticated(let hint): "Not signed in. \(hint)"
+        case .keychainDenied: "Keychain access was not allowed. Click Refresh and choose “Always Allow”."
+        case .tokenExpired(let hint): "Sign-in token expired. \(hint)"
+        case .rateLimited(let until):
+            if let until {
+                "Rate limited, retrying in \(TimeRemainingFormatter.string(until: until))"
+            } else {
+                "Rate limited, retrying later"
+            }
         case .notRunning: "App is not running"
         case .http(let status): "HTTP \(status)"
         case .unexpectedResponse(let detail): "Unexpected response: \(detail)"
         }
     }
+}
+
+/// Minimal HTTP abstraction so adapters can be tested without the network.
+public protocol HTTPTransport: Sendable {
+    func data(for request: URLRequest) async throws -> (Data, HTTPURLResponse)
+}
+
+public struct URLSessionTransport: HTTPTransport {
+    private let session: URLSession
+
+    public init(session: URLSession = URLSessionTransport.makeEphemeralSession()) {
+        self.session = session
+    }
+
+    public func data(for request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        let (data, response) = try await session.data(for: request)
+        guard let http = response as? HTTPURLResponse else {
+            throw ProviderError.unexpectedResponse("not an HTTP response")
+        }
+        return (data, http)
+    }
+
+    /// No cookies, no disk cache: responses may contain account details.
+    public static func makeEphemeralSession() -> URLSession {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.urlCache = nil
+        configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
+        configuration.timeoutIntervalForRequest = 30
+        configuration.timeoutIntervalForResource = 60
+        return URLSession(configuration: configuration)
+    }
+}
+
+enum AppInfo {
+    /// Honest User-Agent; we do not impersonate the tools we read from.
+    static let userAgent = "Metrotoken/0.1 (+https://github.com/3tonua/metrotoken)"
 }

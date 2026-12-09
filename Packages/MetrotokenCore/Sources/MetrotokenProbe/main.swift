@@ -1,0 +1,63 @@
+import Foundation
+import MetrotokenCore
+
+// Usage:
+//   swift run metrotoken-probe claude          # fetch and print the parsed snapshot
+//   swift run metrotoken-probe claude --shape  # print the raw response structure with
+//                                              # numbers/dates kept and other strings masked
+// Tokens are never printed.
+
+let args = CommandLine.arguments.dropFirst()
+guard let name = args.first, let id = ProviderID(rawValue: name) else {
+    print("usage: metrotoken-probe <\(ProviderID.allCases.map(\.rawValue).joined(separator: "|"))> [--shape]")
+    exit(2)
+}
+
+func describe(_ value: Any, indent: String = "") -> String {
+    switch value {
+    case let dict as [String: Any]:
+        let inner = indent + "  "
+        let lines = dict.keys.sorted().map { "\(inner)\($0): \(describe(dict[$0]!, indent: inner))" }
+        return "{\n" + lines.joined(separator: "\n") + "\n\(indent)}"
+    case let array as [Any]:
+        return "[\(array.count) items]" + (array.first.map { " first: " + describe($0, indent: indent) } ?? "")
+    case let number as NSNumber:
+        return "\(number)"
+    case let string as String:
+        // Keep timestamps (useful for checking formats); mask everything else.
+        return string.first?.isNumber == true && string.contains("T") ? "\"\(string)\"" : "<string \(string.count)>"
+    case is NSNull:
+        return "null"
+    default:
+        return "\(type(of: value))"
+    }
+}
+
+do {
+    if args.contains("--shape") {
+        guard id == .claude else { print("--shape is only implemented for claude"); exit(2) }
+        let (status, body) = try await ClaudeProvider.fetchRawUsage()
+        print("HTTP \(status)")
+        if let json = try? JSONSerialization.jsonObject(with: body) {
+            print(describe(json))
+        } else {
+            print("<\(body.count) bytes, not JSON>")
+        }
+    } else {
+        let provider: any Provider = switch id {
+        case .claude: ClaudeProvider()
+        case .codex: CodexProvider()
+        case .antigravity: AntigravityProvider(pool: .claudeGPT)
+        }
+        let snapshot = try await provider.fetch(.user)
+        print("\(id.displayName)\(snapshot.planName.map { " (\($0))" } ?? "")")
+        for window in snapshot.windows {
+            let reset = window.resetsAt.map { "resets in \(TimeRemainingFormatter.string(until: $0)) (\($0.formatted(date: .abbreviated, time: .shortened)))" } ?? "no reset time"
+            let pace = window.expectedRemainingPercent().map { String(format: ", expected %.0f%%", $0) } ?? ""
+            print(String(format: "  %-7@ %5.1f%% left, %@%@", window.kind.displayName, window.remainingPercent, reset, pace))
+        }
+    }
+} catch {
+    print("error: \(error.localizedDescription)")
+    exit(1)
+}

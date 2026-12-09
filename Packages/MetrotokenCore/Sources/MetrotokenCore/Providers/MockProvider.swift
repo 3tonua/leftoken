@@ -10,7 +10,7 @@ public struct MockProvider: Provider {
         self.latency = latency
     }
 
-    public func fetch() async throws -> UsageSnapshot {
+    public func fetch(_ trigger: FetchTrigger) async throws -> UsageSnapshot {
         try await Task.sleep(for: latency)
         return Self.demoSnapshot(for: id)
     }

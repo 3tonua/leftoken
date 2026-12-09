@@ -29,8 +29,15 @@ Open source (MIT), portfolio project. Repo: github.com/3tonua/metrotoken
 Before implementing any adapter, verify current endpoints/response format against CodexBar sources
 (github.com/steipete/CodexBar, MIT). If code is copied, keep its copyright notice.
 
-- **Claude**: Claude Code OAuth token from Keychain → `GET https://api.anthropic.com/api/oauth/usage`,
-  fields `five_hour` / `seven_day` (`utilization`, `resets_at`). Ultra has no 5h window.
+- **Claude** ✅ implemented (`Providers/Claude/`, verified live Dec 2026):
+  credentials from `$CLAUDE_CONFIG_DIR/.credentials.json` or `~/.claude/.credentials.json` if present, else
+  login Keychain item `Claude Code-credentials` (JSON `claudeAiOauth{accessToken, expiresAt(ms), subscriptionType,
+  rateLimitTier}`) → `GET https://api.anthropic.com/api/oauth/usage` with `anthropic-beta: oauth-2025-04-20`.
+  Windows `five_hour` / `seven_day` (`utilization` int %, `utilization_precise` 1-decimal %, `resets_at` ISO 8601
+  with microseconds); any may be `null`. Many other keys exist — ignore them.
+  Rules: read Keychain via Security.framework (system prompt → "Always Allow"); do NOT use the `/usr/bin/security`
+  trick that skips the prompt. Never refresh the token (would rotate Claude Code's refresh token) — expired → error.
+  429 → back off (Retry-After or 5 min) for automatic polls; manual refresh bypasses. Honest User-Agent works.
 - **Codex / ChatGPT**: Codex CLI auth (`~/.codex/auth.json`) → ChatGPT backend rate limits:
   primary (5h) / secondary (weekly) — same data as `/status`.
 - **Antigravity**: local language server process `language_server_macos_arm`; read `--extension_server_port`
@@ -54,7 +61,9 @@ Before implementing any adapter, verify current endpoints/response format agains
   `Popover/`, `Settings/` (AppSettings in UserDefaults, SettingsView).
 - `Packages/MetrotokenCore/` — models, `Provider` protocol, adapters (`Providers/`), `RingLayout` (pure arc math), `UsageStore`.
 - Ring geometry/math lives in Core (`RingLayout`, tested); `RingRenderer` only draws it.
-- Demo mode (`MockProvider`) is on by default until real adapters exist.
+- `Provider.fetch(_ trigger:)`: `.automatic` (polling) may be skipped by backoffs; `.user` (Refresh button) always tries.
+- Demo mode (`MockProvider` for every tool) is a setting, off by default.
+- Ad-hoc signed debug builds get a new code signature on every build, so macOS asks for Keychain access again.
 - Provider glyphs: sources in `Design/provider-icons/` (LobeHub Icons SVGs, wordmarks, webp tiles);
   `scripts/build-icons.sh` (needs `brew install librsvg`) generates `App/Resources/Assets.xcassets/ProviderIcons`.
   Never edit the generated image sets by hand. Mono = template PDF; color = PDF, or PNG @1–3x when the SVG
@@ -66,7 +75,8 @@ Before implementing any adapter, verify current endpoints/response format agains
 xcodegen generate                                   # after adding/removing files or editing project.yml
 scripts/build-icons.sh                              # after changing Design/provider-icons
 xcodebuild -project Metrotoken.xcodeproj -scheme Metrotoken build
-cd Packages/MetrotokenCore && swift test            # unit tests (Swift Testing)
+cd Packages/MetrotokenCore && swift test            # unit tests (Swift Testing), fixtures in Tests/…/Fixtures
+cd Packages/MetrotokenCore && swift run metrotoken-probe claude [--shape]  # live fetch; --shape masks strings
 ```
 
 ## Privacy rule

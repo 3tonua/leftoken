@@ -2,7 +2,7 @@
 
 Your AI coding limits in the menu bar: 5-hour and weekly quotas for up to three tools at once, with a pace indicator.
 
-> Work in progress. The menu bar UI works with demo data; real data adapters (Claude, Codex, Antigravity) are next.
+> Work in progress. **Claude** works with real data. Codex and Antigravity are next.
 
 ## How to read the icon
 
@@ -18,6 +18,10 @@ Your AI coding limits in the menu bar: 5-hour and weekly quotas for up to three 
 
 Metrotoken reads your existing sign-ins (for example, Claude Code's token in the Keychain or `~/.codex/auth.json`)
 **only on your Mac**, and sends them only to that tool's own usage endpoint. It never stores your tokens and never sends them anywhere else.
+It also never refreshes or changes them, so it cannot sign you out of your tools.
+
+The first time Metrotoken reads Claude Code's token, macOS asks for permission to access the "Claude Code-credentials" Keychain item.
+Choose **Always Allow**. If the token has expired, open Claude Code once and Metrotoken will pick up the fresh token.
 
 ## Building
 

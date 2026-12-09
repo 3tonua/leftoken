@@ -83,6 +83,9 @@ Before implementing any adapter, verify current endpoints/response format agains
   `scripts/build-icons.sh` (needs `brew install librsvg`) generates `App/Resources/Assets.xcassets/ProviderIcons`.
   Never edit the generated image sets by hand. Mono = template PDF; color = PDF, or PNG @1–3x when the SVG
   uses filters (CoreSVG can't render blur). Assets are looked up by name (`claude`, `claude-color`).
+- Logo per tool (setting, `ProviderLogo` in `ProviderFactory.swift`): Claude → Claude Code (`claude`) / Claude
+  starburst (`claude-starburst`); Codex → Codex / OpenAI; Antigravity → Antigravity / Gemini. First = default.
+  OpenAI has no color logo (LobeHub has none): with the color style it is drawn monochrome (`effectiveStyle`).
 - Icon style setting: monochrome (follows menu bar) / dark / light / color — affects only the center glyph;
   ring colors mean status unless the separate "Ring colors: Monochrome" setting is on (then the ring uses the glyph's
   tint; the color logo falls back to the menu bar color).

@@ -31,6 +31,10 @@ final class AppSettings {
     var iconStyle: IconStyle {
         didSet { defaults.set(iconStyle.rawValue, forKey: Keys.iconStyle) }
     }
+    /// Chosen logo per tool; tools not in the map use their default logo.
+    var logos: [ProviderID: ProviderLogo] {
+        didSet { defaults.set(Dictionary(uniqueKeysWithValues: logos.map { ($0.rawValue, $1.rawValue) }), forKey: Keys.logos) }
+    }
     var ringStyle: RingStyle {
         didSet { defaults.set(ringStyle.rawValue, forKey: Keys.ringStyle) }
     }
@@ -51,9 +55,19 @@ final class AppSettings {
         pollMinutes = Self.pollIntervalChoices.contains(minutes) ? minutes : 3
         antigravityPool = defaults.string(forKey: Keys.antigravityPool).flatMap(AntigravityPool.init(rawValue:)) ?? .claudeGPT
         iconStyle = defaults.string(forKey: Keys.iconStyle).flatMap(IconStyle.init(rawValue:)) ?? .monochrome
+        let storedLogos = defaults.dictionary(forKey: Keys.logos) as? [String: String] ?? [:]
+        logos = Dictionary(uniqueKeysWithValues: storedLogos.compactMap { key, value in
+            guard let id = ProviderID(rawValue: key), let logo = ProviderLogo(rawValue: value),
+                  id.logoChoices.contains(logo) else { return nil }
+            return (id, logo)
+        })
         ringStyle = defaults.string(forKey: Keys.ringStyle).flatMap(RingStyle.init(rawValue:)) ?? .status
         useDemoData = defaults.object(forKey: Keys.useDemoData) as? Bool ?? false
     }
+
+    func logo(for id: ProviderID) -> ProviderLogo { logos[id] ?? id.defaultLogo }
+
+    func setLogo(_ logo: ProviderLogo, for id: ProviderID) { logos[id] = logo }
 
     func isEnabled(_ id: ProviderID) -> Bool { enabledProviders.contains(id) }
 
@@ -76,6 +90,7 @@ final class AppSettings {
         static let useDemoData = "useDemoData"
         static let iconStyle = "iconStyle"
         static let ringStyle = "ringStyle"
+        static let logos = "logos"
     }
 }
 

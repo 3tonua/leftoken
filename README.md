@@ -12,6 +12,7 @@ Your AI coding limits in the menu bar: 5-hour and weekly quotas for up to three 
   If the fill stops left of the dot, you are spending faster than that.
 - Tools with a single window show one continuous arc.
 - Click an icon for exact percentages and reset times.
+- Each tool can show one of two logos: Claude Code or Claude, Codex or OpenAI, Antigravity or Gemini.
 - The tool logo in the center can be monochrome (following the menu bar, or forced dark or light) or in color. Set this in Settings.
 - Prefer numbers? Turn on **Show 5-hour remaining as a number**: the icon becomes the logo plus the 5-hour % left
   (colored by status), with or without the % sign.

@@ -34,7 +34,7 @@ struct UsagePopoverView: View {
 
     private func header(_ state: UsageStore.ProviderState) -> some View {
         HStack(alignment: .firstTextBaseline) {
-            Image(id.glyphAssetName(for: settings.iconStyle == .color ? .color : .monochrome))
+            Image(settings.logo(for: id).assetName(for: settings.iconStyle == .color ? .color : .monochrome))
                 .resizable()
                 .scaledToFit()
                 .frame(width: 16, height: 16)

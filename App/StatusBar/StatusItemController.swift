@@ -33,6 +33,7 @@ final class StatusItemController: NSObject {
         state: UsageStore.ProviderState,
         showNumber: Bool,
         showPercentSign: Bool,
+        logo: ProviderLogo,
         iconStyle: IconStyle,
         ringStyle: RingStyle,
         now: Date = .now
@@ -41,7 +42,7 @@ final class StatusItemController: NSObject {
         let dimmed = state.isStale || state.snapshot == nil
 
         if showNumber {
-            button.image = RingRenderer.glyphImage(provider: id, iconStyle: iconStyle, dimmed: dimmed)
+            button.image = RingRenderer.glyphImage(provider: id, logo: logo, iconStyle: iconStyle, dimmed: dimmed)
             // Weekly-only tools show their only window.
             let window = state.snapshot?.shortWindow ?? state.snapshot?.windows.first
             let text = window.map { "\(Int($0.remainingPercent.rounded()))" + (showPercentSign ? "%" : "") } ?? "–"
@@ -62,6 +63,7 @@ final class StatusItemController: NSObject {
             button.image = RingRenderer.image(
                 layout: RingLayout(snapshot: state.snapshot, now: now),
                 provider: id,
+                logo: logo,
                 iconStyle: iconStyle,
                 ringStyle: ringStyle,
                 dimmed: dimmed

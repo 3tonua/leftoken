@@ -76,7 +76,7 @@ final class StatusBarController {
         let ringStyle = settings.ringStyle
         let showPercentSign = settings.showPercentSign
         for (id, item) in items {
-            item.update(state: store.state(for: id), showNumber: showNumber, showPercentSign: showPercentSign,
+            item.update(state: store.state(for: id), showNumber: showNumber, showPercentSign: showPercentSign, logo: settings.logo(for: id),
                         iconStyle: iconStyle, ringStyle: ringStyle)
         }
     }

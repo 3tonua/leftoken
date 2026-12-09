@@ -70,6 +70,10 @@ vector claude      "$src/claudecode.svg"   template
 vector codex       "$src/codex.svg"        template
 vector antigravity "$src/antigravity.svg"  template
 vector grok        "$src/grok.svg"         template
+# Alternative logos, chosen per tool in Settings.
+vector claude-starburst "$src/claude.svg"  template
+vector openai      "$src/openai.svg"       template
+vector gemini      "$src/gemini.svg"       template
 
 # Color
 vector claude-color "$src/claudecode-color.svg" original
@@ -79,6 +83,9 @@ sed -E -e 's#<path d="M19\.503 0H4\.496[^>]*fill="\#fff"></path>##' \
        -e 's#viewBox="0 0 24 24"#viewBox="3 3 18 18"#' "$src/codex-color.svg" > "$tmp/codex-color.svg"
 grep -q 'fill="#fff"' "$tmp/codex-color.svg" && { echo "codex-color: tile not removed" >&2; exit 1; }
 vector codex-color "$tmp/codex-color.svg" original
+vector claude-starburst-color "$src/claude-color.svg" original
+vector gemini-color "$src/gemini-color.svg" original
+# OpenAI has no color logo: the app falls back to the monochrome one.
 # Uses feGaussianBlur → raster.
 raster antigravity-color "$src/antigravity-color.svg" original
 

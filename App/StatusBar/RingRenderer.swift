@@ -13,16 +13,17 @@ enum RingRenderer {
     static func image(
         layout: RingLayout,
         provider: ProviderID,
+        logo: ProviderLogo,
         iconStyle: IconStyle,
         ringStyle: RingStyle = .status,
         dimmed: Bool,
         bundle: Bundle = .main
     ) -> NSImage {
-        let glyph = bundle.image(forResource: provider.glyphAssetName(for: iconStyle))
-            ?? bundle.image(forResource: provider.glyphAssetName) // e.g. no color version
+        let glyph = bundle.image(forResource: logo.assetName(for: iconStyle, bundle: bundle))
+        let glyphStyle = logo.effectiveStyle(iconStyle, bundle: bundle)
         let image = NSImage(size: size, flipped: true) { rect in
             guard let ctx = NSGraphicsContext.current?.cgContext else { return false }
-            draw(layout: layout, glyph: glyph, iconStyle: iconStyle, ringStyle: ringStyle, dimmed: dimmed, in: rect, ctx: ctx)
+            draw(layout: layout, glyph: glyph, iconStyle: glyphStyle, ringStyle: ringStyle, dimmed: dimmed, in: rect, ctx: ctx)
             return true
         }
         image.isTemplate = false
@@ -31,9 +32,11 @@ enum RingRenderer {
     }
 
     /// Number mode: just the tool logo, no ring (the number goes in the button title).
-    static func glyphImage(provider: ProviderID, iconStyle: IconStyle, dimmed: Bool, bundle: Bundle = .main) -> NSImage? {
-        guard let glyph = bundle.image(forResource: provider.glyphAssetName(for: iconStyle))
-            ?? bundle.image(forResource: provider.glyphAssetName) else { return nil }
+    static func glyphImage(
+        provider: ProviderID, logo: ProviderLogo, iconStyle: IconStyle, dimmed: Bool, bundle: Bundle = .main
+    ) -> NSImage? {
+        guard let glyph = bundle.image(forResource: logo.assetName(for: iconStyle, bundle: bundle)) else { return nil }
+        let iconStyle = logo.effectiveStyle(iconStyle, bundle: bundle)
         let side: CGFloat = 16
         let image = NSImage(size: NSSize(width: side, height: side), flipped: true) { rect in
             drawGlyph(glyph, style: iconStyle, in: rect, alpha: dimmed ? 0.45 : 1)

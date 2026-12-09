@@ -20,6 +20,24 @@ struct SettingsView: View {
                 Text("Up to \(AppSettings.maxProviders) tools, one icon each.")
             }
 
+            Section("Logos") {
+                ForEach(ProviderID.allCases) { id in
+                    Picker(id.displayName, selection: Binding(
+                        get: { settings.logo(for: id) },
+                        set: { settings.setLogo($0, for: id) }
+                    )) {
+                        ForEach(id.logoChoices) { logo in
+                            Label {
+                                Text(logo.displayName)
+                            } icon: {
+                                Image(logo.rawValue).renderingMode(.template)
+                            }
+                            .tag(logo)
+                        }
+                    }
+                }
+            }
+
             Section("Display") {
                 Picker("Tool icon", selection: $settings.iconStyle) {
                     ForEach(IconStyle.allCases) { Text($0.displayName).tag($0) }

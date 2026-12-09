@@ -27,24 +27,45 @@ final class StatusItemController: NSObject {
         )
     }
 
-    func update(state: UsageStore.ProviderState, showNumber: Bool, iconStyle: IconStyle, ringStyle: RingStyle, now: Date = .now) {
+    /// Ring mode: the two-arc ring around the logo. Number mode (`showNumber`): the logo and the
+    /// 5-hour remaining number, no ring.
+    func update(
+        state: UsageStore.ProviderState,
+        showNumber: Bool,
+        showPercentSign: Bool,
+        iconStyle: IconStyle,
+        ringStyle: RingStyle,
+        now: Date = .now
+    ) {
         guard let button = item.button else { return }
-        let layout = RingLayout(snapshot: state.snapshot, now: now)
-        button.image = RingRenderer.image(
-            layout: layout,
-            provider: id,
-            iconStyle: iconStyle,
-            ringStyle: ringStyle,
-            dimmed: state.isStale || state.snapshot == nil
-        )
+        let dimmed = state.isStale || state.snapshot == nil
 
-        if showNumber, let short = state.snapshot?.shortWindow {
+        if showNumber {
+            button.image = RingRenderer.glyphImage(provider: id, iconStyle: iconStyle, dimmed: dimmed)
+            // Weekly-only tools show their only window.
+            let window = state.snapshot?.shortWindow ?? state.snapshot?.windows.first
+            let text = window.map { "\(Int($0.remainingPercent.rounded()))" + (showPercentSign ? "%" : "") } ?? "–"
+            // Without the ring, the number carries the status color (unless the ring style is monochrome).
+            var color: NSColor = (ringStyle == .status ? window.map { RingRenderer.color(for: $0.status) } : nil)
+                ?? iconStyle.tint ?? .labelColor
+            if dimmed { color = color.withAlphaComponent(0.45) }
             button.attributedTitle = NSAttributedString(
-                string: "\(Int(short.remainingPercent.rounded()))",
-                attributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium)]
+                string: text,
+                attributes: [
+                    .font: NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium),
+                    .foregroundColor: color,
+                ]
             )
             button.imagePosition = .imageLeft
+            button.imageHugsTitle = true
         } else {
+            button.image = RingRenderer.image(
+                layout: RingLayout(snapshot: state.snapshot, now: now),
+                provider: id,
+                iconStyle: iconStyle,
+                ringStyle: ringStyle,
+                dimmed: dimmed
+            )
             button.title = ""
             button.imagePosition = .imageOnly
         }

@@ -30,6 +30,19 @@ enum RingRenderer {
         return image
     }
 
+    /// Number mode: just the tool logo, no ring (the number goes in the button title).
+    static func glyphImage(provider: ProviderID, iconStyle: IconStyle, dimmed: Bool, bundle: Bundle = .main) -> NSImage? {
+        guard let glyph = bundle.image(forResource: provider.glyphAssetName(for: iconStyle))
+            ?? bundle.image(forResource: provider.glyphAssetName) else { return nil }
+        let side: CGFloat = 16
+        let image = NSImage(size: NSSize(width: side, height: side), flipped: true) { rect in
+            drawGlyph(glyph, style: iconStyle, in: rect, alpha: dimmed ? 0.45 : 1)
+            return true
+        }
+        image.accessibilityDescription = provider.displayName
+        return image
+    }
+
     /// `rect` is in a flipped (y-down) space, so arc angles use the SVG convention directly.
     private static func draw(
         layout: RingLayout, glyph: NSImage?, iconStyle: IconStyle, ringStyle: RingStyle,

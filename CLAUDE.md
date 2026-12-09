@@ -22,7 +22,9 @@ Open source (MIT), portfolio project. Repo: github.com/3tonua/metrotoken
 - White dot on bottom arc = expected remaining by elapsed time of the week (pace). Fill left of dot = burning faster than schedule.
   Computed from the weekly window's reset time; no history needed.
 - Provider glyph in the center is monochrome (template image); only status uses color.
-- Optional: 5h remaining number to the right of the ring.
+- Optional number mode (user-approved Dec 2026): no ring, just the glyph + 5h remaining number (weekly-only tools:
+  their only window), `%` sign optional. The number takes the status color (or the icon color with monochrome
+  "ring colors"). A weekly bar under the number was rejected: its width would vary with the digits.
 - Click → SwiftUI popover with exact % and time until reset.
 - Provider with a single window (weekly-only or daily-only) → one continuous arc.
 - Constraints: menu bar height ~24pt, icon ~22pt; width matters on notched MacBooks.

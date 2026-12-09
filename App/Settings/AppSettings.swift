@@ -14,8 +14,13 @@ final class AppSettings {
     var enabledProviders: [ProviderID] {
         didSet { defaults.set(enabledProviders.map(\.rawValue), forKey: Keys.enabledProviders) }
     }
+    /// Number mode: the logo and the 5-hour remaining number instead of the ring.
     var showFiveHourNumber: Bool {
         didSet { defaults.set(showFiveHourNumber, forKey: Keys.showFiveHourNumber) }
+    }
+    /// "74%" vs "74" in number mode.
+    var showPercentSign: Bool {
+        didSet { defaults.set(showPercentSign, forKey: Keys.showPercentSign) }
     }
     var pollMinutes: Int {
         didSet { defaults.set(pollMinutes, forKey: Keys.pollMinutes) }
@@ -41,6 +46,7 @@ final class AppSettings {
         let stored = defaults.stringArray(forKey: Keys.enabledProviders)?.compactMap(ProviderID.init(rawValue:))
         enabledProviders = stored ?? ProviderID.allCases
         showFiveHourNumber = defaults.object(forKey: Keys.showFiveHourNumber) as? Bool ?? false
+        showPercentSign = defaults.object(forKey: Keys.showPercentSign) as? Bool ?? true
         let minutes = defaults.integer(forKey: Keys.pollMinutes)
         pollMinutes = Self.pollIntervalChoices.contains(minutes) ? minutes : 3
         antigravityPool = defaults.string(forKey: Keys.antigravityPool).flatMap(AntigravityPool.init(rawValue:)) ?? .claudeGPT
@@ -64,6 +70,7 @@ final class AppSettings {
     private enum Keys {
         static let enabledProviders = "enabledProviders"
         static let showFiveHourNumber = "showFiveHourNumber"
+        static let showPercentSign = "showPercentSign"
         static let pollMinutes = "pollMinutes"
         static let antigravityPool = "antigravityPool"
         static let useDemoData = "useDemoData"

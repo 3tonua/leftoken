@@ -34,6 +34,12 @@ struct UsagePopoverView: View {
 
     private func header(_ state: UsageStore.ProviderState) -> some View {
         HStack(alignment: .firstTextBaseline) {
+            Image(id.glyphAssetName(for: settings.iconStyle == .color ? .color : .monochrome))
+                .resizable()
+                .scaledToFit()
+                .frame(width: 16, height: 16)
+                .foregroundStyle(.primary)
+                .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 3 }
             Text(id.displayName).font(.headline)
             if let plan = state.snapshot?.planName {
                 Text(plan).font(.caption).foregroundStyle(.secondary)

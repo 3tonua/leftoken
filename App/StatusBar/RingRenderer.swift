@@ -9,10 +9,19 @@ enum RingRenderer {
     static let lineWidth: CGFloat = 2
     static let paceDotDiameter: CGFloat = lineWidth + 1.2
 
-    static func image(layout: RingLayout, provider: ProviderID, dimmed: Bool) -> NSImage {
+    /// - Parameter bundle: where the glyph assets live; `.main` in the app.
+    static func image(
+        layout: RingLayout,
+        provider: ProviderID,
+        iconStyle: IconStyle,
+        dimmed: Bool,
+        bundle: Bundle = .main
+    ) -> NSImage {
+        let glyph = bundle.image(forResource: provider.glyphAssetName(for: iconStyle))
+            ?? bundle.image(forResource: provider.glyphAssetName) // e.g. no color version
         let image = NSImage(size: size, flipped: true) { rect in
             guard let ctx = NSGraphicsContext.current?.cgContext else { return false }
-            draw(layout: layout, provider: provider, dimmed: dimmed, in: rect, ctx: ctx)
+            draw(layout: layout, glyph: glyph, iconStyle: iconStyle, dimmed: dimmed, in: rect, ctx: ctx)
             return true
         }
         image.isTemplate = false
@@ -21,7 +30,7 @@ enum RingRenderer {
     }
 
     /// `rect` is in a flipped (y-down) space, so arc angles use the SVG convention directly.
-    private static func draw(layout: RingLayout, provider: ProviderID, dimmed: Bool, in rect: NSRect, ctx: CGContext) {
+    private static func draw(layout: RingLayout, glyph: NSImage?, iconStyle: IconStyle, dimmed: Bool, in rect: NSRect, ctx: CGContext) {
         let center = CGPoint(x: rect.midX, y: rect.midY)
         // Inset by the pace dot, which is wider than the stroke, so it is not clipped.
         let radius = (min(rect.width, rect.height) - paceDotDiameter - 0.5) / 2
@@ -45,7 +54,9 @@ enum RingRenderer {
 
         let glyphSide = (radius - lineWidth) * 2 * 0.72
         let glyphRect = CGRect(x: center.x - glyphSide / 2, y: center.y - glyphSide / 2, width: glyphSide, height: glyphSide)
-        drawGlyph(provider, in: glyphRect, alpha: dimmed ? 0.45 : 1)
+        if let glyph {
+            drawGlyph(glyph, style: iconStyle, in: glyphRect, alpha: dimmed ? 0.45 : 1)
+        }
 
         ctx.restoreGState()
     }
@@ -89,14 +100,22 @@ enum RingRenderer {
         ctx.setLineWidth(lineWidth)
     }
 
-    private static func drawGlyph(_ provider: ProviderID, in rect: CGRect, alpha: CGFloat) {
-        guard let symbol = NSImage(systemSymbolName: provider.symbolName, accessibilityDescription: nil)?
-            .withSymbolConfiguration(.init(pointSize: rect.height, weight: .semibold)) else { return }
-        let fitted = aspectFit(symbol.size, in: rect)
-        // Tint the template symbol with the label color for the current appearance.
+    private static func drawGlyph(_ glyph: NSImage, style: IconStyle, in rect: CGRect, alpha: CGFloat) {
+        let fitted = aspectFit(glyph.size, in: rect)
+        let tint: NSColor? = switch style {
+        case .monochrome: .labelColor // resolved against the menu bar appearance at draw time
+        case .monochromeDark: .black
+        case .monochromeLight: .white
+        case .color: nil
+        }
+        guard let tint else {
+            glyph.draw(in: fitted, from: .zero, operation: .sourceOver, fraction: alpha, respectFlipped: true, hints: nil)
+            return
+        }
+        // Monochrome glyphs are template images: keep their shape, replace the color.
         let tinted = NSImage(size: fitted.size, flipped: false) { r in
-            symbol.draw(in: r)
-            NSColor.labelColor.set()
+            glyph.draw(in: r)
+            tint.set()
             r.fill(using: .sourceAtop)
             return true
         }

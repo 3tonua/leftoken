@@ -23,6 +23,9 @@ final class AppSettings {
     var antigravityPool: AntigravityPool {
         didSet { defaults.set(antigravityPool.rawValue, forKey: Keys.antigravityPool) }
     }
+    var iconStyle: IconStyle {
+        didSet { defaults.set(iconStyle.rawValue, forKey: Keys.iconStyle) }
+    }
     /// Show mock data instead of calling providers (until real adapters exist).
     var useDemoData: Bool {
         didSet { defaults.set(useDemoData, forKey: Keys.useDemoData) }
@@ -38,6 +41,7 @@ final class AppSettings {
         let minutes = defaults.integer(forKey: Keys.pollMinutes)
         pollMinutes = Self.pollIntervalChoices.contains(minutes) ? minutes : 3
         antigravityPool = defaults.string(forKey: Keys.antigravityPool).flatMap(AntigravityPool.init(rawValue:)) ?? .claudeGPT
+        iconStyle = defaults.string(forKey: Keys.iconStyle).flatMap(IconStyle.init(rawValue:)) ?? .monochrome
         useDemoData = defaults.object(forKey: Keys.useDemoData) as? Bool ?? true
     }
 
@@ -59,5 +63,26 @@ final class AppSettings {
         static let pollMinutes = "pollMinutes"
         static let antigravityPool = "antigravityPool"
         static let useDemoData = "useDemoData"
+        static let iconStyle = "iconStyle"
+    }
+}
+
+/// How the provider glyph in the center of the ring is drawn. The ring itself always uses status colors.
+enum IconStyle: String, CaseIterable, Identifiable {
+    /// Follows the menu bar appearance.
+    case monochrome
+    case monochromeDark
+    case monochromeLight
+    case color
+
+    var id: String { rawValue }
+
+    var displayName: String {
+        switch self {
+        case .monochrome: "Monochrome (match menu bar)"
+        case .monochromeDark: "Monochrome dark"
+        case .monochromeLight: "Monochrome light"
+        case .color: "Color"
+        }
     }
 }

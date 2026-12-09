@@ -55,9 +55,16 @@ Before implementing any adapter, verify current endpoints/response format agains
 - `Packages/MetrotokenCore/` — models, `Provider` protocol, adapters (`Providers/`), `RingLayout` (pure arc math), `UsageStore`.
 - Ring geometry/math lives in Core (`RingLayout`, tested); `RingRenderer` only draws it.
 - Demo mode (`MockProvider`) is on by default until real adapters exist.
+- Provider glyphs: sources in `Design/provider-icons/` (LobeHub Icons SVGs, wordmarks, webp tiles);
+  `scripts/build-icons.sh` (needs `brew install librsvg`) generates `App/Resources/Assets.xcassets/ProviderIcons`.
+  Never edit the generated image sets by hand. Mono = template PDF; color = PDF, or PNG @1–3x when the SVG
+  uses filters (CoreSVG can't render blur). Assets are looked up by name (`claude`, `claude-color`).
+- Icon style setting: monochrome (follows menu bar) / dark / light / color — affects only the center glyph;
+  ring colors always mean status.
 
 ```bash
 xcodegen generate                                   # after adding/removing files or editing project.yml
+scripts/build-icons.sh                              # after changing Design/provider-icons
 xcodebuild -project Metrotoken.xcodeproj -scheme Metrotoken build
 cd Packages/MetrotokenCore && swift test            # unit tests (Swift Testing)
 ```

@@ -12,6 +12,7 @@ Your AI coding limits in the menu bar: 5-hour and weekly quotas for up to three 
   If the fill stops left of the dot, you are spending faster than that.
 - Tools with a single window show one continuous arc.
 - Click an icon for exact percentages and reset times.
+- The tool logo in the center can be monochrome (following the menu bar, or forced dark or light) or in color. Set this in Settings.
 
 ## Privacy
 
@@ -33,6 +34,7 @@ Unit tests: `cd Packages/MetrotokenCore && swift test`.
 ## Credits
 
 Data-source research builds on [CodexBar](https://github.com/steipete/CodexBar) (MIT).
+Tool logos come from [LobeHub Icons](https://github.com/lobehub/lobe-icons) (MIT). The logos are trademarks of their respective owners and appear here only to identify each tool.
 
 ## License
 

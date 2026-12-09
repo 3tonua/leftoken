@@ -1,0 +1,26 @@
+{
+  "_comment": "Real RetrieveUserQuotaSummary response (Dec 2026); descriptions shortened.",
+  "response": {
+    "description": "Usage limits",
+    "groups": [
+      {
+        "displayName": "Gemini Models",
+        "description": "Gemini models share these limits.",
+        "buckets": [
+          { "bucketId": "gemini-weekly", "displayName": "Weekly Limit Remaining", "description": "…",
+            "remainingFraction": 0.9432419, "resetTime": "2026-12-16T15:25:19Z", "window": "weekly" },
+          { "bucketId": "gemini-5h", "displayName": "Five Hour Limit Remaining",
+            "remainingFraction": 1, "resetTime": "2026-12-10T02:43:12Z", "window": "5h" }
+        ]
+      },
+      {
+        "displayName": "Claude and GPT models",
+        "description": "Third-party models share these limits.",
+        "buckets": [
+          { "bucketId": "3p-weekly", "displayName": "Weekly Limit Remaining", "remainingFraction": 1, "window": "weekly" },
+          { "bucketId": "3p-5h", "displayName": "Five Hour Limit Remaining", "remainingFraction": 0.15, "resetTime": "2026-12-10T01:00:00Z", "window": "5h" }
+        ]
+      }
+    ]
+  }
+}

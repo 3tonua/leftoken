@@ -5,6 +5,7 @@ import MetrotokenCore
 //   swift run metrotoken-probe claude          # fetch and print the parsed snapshot
 //   swift run metrotoken-probe claude --shape  # print the raw response structure with
 //                                              # numbers/dates kept and other strings masked
+//   swift run metrotoken-probe antigravity [--gemini] [--shape [--status]]
 // Tokens are never printed.
 
 let args = CommandLine.arguments.dropFirst()
@@ -13,16 +14,23 @@ guard let name = args.first, let id = ProviderID(rawValue: name) else {
     exit(2)
 }
 
-func describe(_ value: Any, indent: String = "") -> String {
+/// Labels that are safe to show (no identities or secrets) and needed to map quotas.
+let visibleKeys: Set<String> = ["bucketId", "window", "displayName", "name", "kind", "group", "severity", "plan_type", "planName"]
+
+func describe(_ value: Any, indent: String = "", key: String? = nil) -> String {
     switch value {
     case let dict as [String: Any]:
         let inner = indent + "  "
-        let lines = dict.keys.sorted().map { "\(inner)\($0): \(describe(dict[$0]!, indent: inner))" }
+        let lines = dict.keys.sorted().map { "\(inner)\($0): \(describe(dict[$0]!, indent: inner, key: $0))" }
         return "{\n" + lines.joined(separator: "\n") + "\n\(indent)}"
     case let array as [Any]:
-        return "[\(array.count) items]" + (array.first.map { " first: " + describe($0, indent: indent) } ?? "")
+        let inner = indent + "  "
+        return "[\(array.count) items]\n" + array.enumerated()
+            .map { "\(inner)[\($0.offset)] \(describe($0.element, indent: inner))" }.joined(separator: "\n")
     case let number as NSNumber:
         return "\(number)"
+    case let string as String where key.map(visibleKeys.contains) == true:
+        return "\"\(string)\""
     case let string as String:
         // Keep timestamps (useful for checking formats); mask everything else.
         return string.first?.isNumber == true && string.contains("T") ? "\"\(string)\"" : "<string \(string.count)>"
@@ -38,7 +46,8 @@ do {
         let (status, body) = switch id {
         case .claude: try await ClaudeProvider.fetchRawUsage()
         case .codex: try await CodexProvider.fetchRawUsage()
-        case .antigravity: { print("--shape is not implemented for antigravity"); exit(2) }()
+        case .antigravity: try await AntigravityProvider.fetchRaw(
+            args.contains("--status") ? "GetUserStatus" : "RetrieveUserQuotaSummary")
         }
         print("HTTP \(status)")
         if let json = try? JSONSerialization.jsonObject(with: body) {
@@ -50,7 +59,8 @@ do {
         let provider: any Provider = switch id {
         case .claude: ClaudeProvider()
         case .codex: CodexProvider()
-        case .antigravity: AntigravityProvider(pool: .claudeGPT)
+        case .antigravity: AntigravityProvider(
+            pool: args.contains("--gemini") ? .gemini : .claudeGPT)
         }
         let snapshot = try await provider.fetch(.user)
         print("\(id.displayName)\(snapshot.planName.map { " (\($0))" } ?? "")")

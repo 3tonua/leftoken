@@ -25,7 +25,8 @@ public enum ProviderError: Error, Equatable, Sendable, LocalizedError {
     /// The stored token has expired and only the tool itself may refresh it.
     case tokenExpired(hint: String)
     case rateLimited(until: Date?)
-    case notRunning
+    /// The tool's app must be running for its usage to be read.
+    case notRunning(String)
     case http(status: Int)
     case unexpectedResponse(String)
 
@@ -41,7 +42,7 @@ public enum ProviderError: Error, Equatable, Sendable, LocalizedError {
             } else {
                 "Rate limited, retrying later"
             }
-        case .notRunning: "App is not running"
+        case .notRunning(let app): "\(app) is not running"
         case .http(let status): "HTTP \(status)"
         case .unexpectedResponse(let detail): "Unexpected response: \(detail)"
         }

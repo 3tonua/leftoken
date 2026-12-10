@@ -19,7 +19,7 @@ Download `Metrotoken-<version>.dmg` from [Releases](https://github.com/3tonua/me
 open it and drag Metrotoken to Applications. The app is signed and notarized by Apple.
 Requires macOS 14 or later, Apple silicon or Intel.
 
-Metrotoken lives in the menu bar only (no Dock icon). It reads the sign-ins already on that Mac, so sign in to
+Metrotoken lives in the menu bar only (no Dock icon); turn on **Open at login** in its Settings to start it with your Mac. It reads the sign-ins already on that Mac, so sign in to
 Claude Code and Codex there, and keep Antigravity running to see its limits.
 
 ## How to read the icon

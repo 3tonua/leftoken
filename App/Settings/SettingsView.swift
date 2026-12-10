@@ -3,9 +3,28 @@ import SwiftUI
 
 struct SettingsView: View {
     @Bindable var settings: AppSettings
+    @State private var launchAtLogin = LaunchAtLogin()
 
     var body: some View {
         Form {
+            Section {
+                Toggle("Open at login", isOn: Binding(
+                    get: { launchAtLogin.isOn },
+                    set: { launchAtLogin.set($0) }
+                ))
+            } footer: {
+                if launchAtLogin.needsApproval {
+                    HStack {
+                        Text("Allow Metrotoken in Login Items to finish.")
+                        Button("Open Login Items…") { launchAtLogin.openLoginItemsSettings() }
+                            .buttonStyle(.link)
+                    }
+                } else if let error = launchAtLogin.lastError {
+                    Text(error)
+                }
+            }
+            .onAppear { launchAtLogin.refresh() }
+
             Section {
                 ForEach(ProviderID.allCases) { id in
                     Toggle(id.displayName, isOn: Binding(

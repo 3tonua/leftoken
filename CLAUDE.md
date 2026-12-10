@@ -78,6 +78,10 @@ Before implementing any adapter, verify current endpoints/response format agains
 - Ring geometry/math lives in Core (`RingLayout`, tested); `RingRenderer` only draws it.
 - `Provider.fetch(_ trigger:)`: `.automatic` (polling) may be skipped by backoffs; `.user` (Refresh button) always tries.
 - Demo mode (`MockProvider` for every tool) is a setting, off by default.
+- First launch: `App/Onboarding/` welcome window (tool detection via Core `ProviderDetection`, which never reads a
+  token: Keychain check is attributes-only, so no prompt). Status items and polling start only after it closes, so
+  the Keychain prompt follows its explanation. `hasCompletedOnboarding` defaults to true for users with existing
+  settings. Settings → Show Welcome… reopens it; Debug: `--show-welcome`.
 - Ad-hoc signed debug builds get a new code signature on every build, so macOS asks for Keychain access again.
 - Provider glyphs: sources in `Design/provider-icons/` (LobeHub Icons SVGs, wordmarks, webp tiles);
   `scripts/build-icons.sh` (needs `brew install librsvg`) generates `App/Resources/Assets.xcassets/ProviderIcons`.
@@ -93,6 +97,8 @@ Before implementing any adapter, verify current endpoints/response format agains
 ```bash
 xcodegen generate                                   # after adding/removing files or editing project.yml
 scripts/build-icons.sh                              # after changing Design/provider-icons
+swift scripts/build-app-icon.swift                  # regenerates App/Resources/AppIcon.icon (Icon Composer
+                                                    # layers; Xcode derives the .icns for macOS 14–15). Don't edit by hand
 scripts/release.sh [--no-upload]                    # version from project.yml; Developer ID (team 337NH89797), notarize
                                                     # (keychain profile "metrotoken"), dist/*.dmg + .zip, draft GH release
 scripts/bump-cask.sh [version]                      # after publishing: point 3tonua/homebrew-tap cask at the release zip

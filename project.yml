@@ -20,7 +20,13 @@ targets:
     type: application
     platform: macOS
     sources:
-      - App
+      - path: App
+        excludes:
+          - Resources/AppIcon.icon
+      # Icon Composer bundle: a single file reference, not a group (scripts/build-app-icon.swift).
+      - path: App/Resources/AppIcon.icon
+        type: file
+        buildPhase: resources
     dependencies:
       - package: LeftokenCore
     info:
@@ -47,3 +53,4 @@ targets:
         DEAD_CODE_STRIPPING: YES
         # Glyphs are looked up by name ("claude", "claude-color"); generated symbols would collide.
         ASSETCATALOG_COMPILER_GENERATE_ASSET_SYMBOLS: NO
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon

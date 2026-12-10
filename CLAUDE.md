@@ -69,6 +69,10 @@ Before implementing any adapter, verify current endpoints/response format agains
   - Adapters: Claude, Codex, Antigravity. Unit tests for response parsing (fixture JSON).
 - App target: `NSStatusItem` per provider, ring rendered to `NSImage` via Core Graphics, SwiftUI popover, settings.
 - Polling every 1–5 min (setting, default 3) + manual refresh; 429 → `FetchBackoff`; on error keep showing last data, dimmed.
+  Also fetched: on popover open if the last attempt is >30 s old (`.automatic`, so backoffs hold), and after wake /
+  network reconnect (debounced restart of polling). Icons redraw every minute (clock-dependent).
+- A window past its `resetsAt` is shown full (`UsageWindow.current(now:)`), even from stale data. Popover forecast:
+  `UsageWindow.projection` = average rate since window start (resetsAt − duration), none in the first 5 %.
 
 ## Repository layout & commands
 - `project.yml` — XcodeGen spec; `Leftoken.xcodeproj` is generated and gitignored.

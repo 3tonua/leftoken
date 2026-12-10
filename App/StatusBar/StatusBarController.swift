@@ -1,5 +1,6 @@
 import AppKit
 import LeftokenCore
+import Network
 import Observation
 
 /// Owns the usage store and one status item per enabled provider; keeps both in sync with settings.
@@ -8,6 +9,10 @@ final class StatusBarController {
     private let settings: AppSettings
     private let store: UsageStore
     private var items: [ProviderID: StatusItemController] = [:]
+    private var redrawTimer: Timer?
+    private let pathMonitor = NWPathMonitor()
+    private var isOnline = true
+    private var pendingRefresh: Task<Void, Never>?
 
     init(settings: AppSettings) {
         self.settings = settings
@@ -16,6 +21,44 @@ final class StatusBarController {
         observeStore()
         NotificationController.shared.attach(store: store, settings: settings) { [weak self] id in
             self?.items[id]?.showPopover()
+        }
+        // Icons depend on the clock too (pace dot, windows whose reset time passes between fetches).
+        redrawTimer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.render() }
+        }
+        observeWakeAndNetwork()
+    }
+
+    // MARK: - Wake and network → fresh numbers
+
+    /// After sleep, or when the network comes back, fetch now instead of waiting for the next poll.
+    private func observeWakeAndNetwork() {
+        NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            // The network is often not up yet right after wake; a network change below reschedules this.
+            Task { @MainActor in self?.refreshSoon(after: .seconds(5)) }
+        }
+        pathMonitor.pathUpdateHandler = { [weak self] path in
+            let online = path.status == .satisfied
+            Task { @MainActor in self?.networkChanged(online: online) }
+        }
+        pathMonitor.start(queue: .main)
+    }
+
+    private func networkChanged(online: Bool) {
+        defer { isOnline = online }
+        if online, !isOnline { refreshSoon(after: .seconds(2)) }
+    }
+
+    /// Restarts polling (an immediate fetch, then the usual interval) after a short delay; a newer request
+    /// replaces a pending one, so wake plus reconnect fetch once.
+    private func refreshSoon(after delay: Duration) {
+        pendingRefresh?.cancel()
+        pendingRefresh = Task { [weak self] in
+            try? await Task.sleep(for: delay)
+            guard !Task.isCancelled, let self, self.isOnline else { return }
+            self.store.startPolling()
         }
     }
 

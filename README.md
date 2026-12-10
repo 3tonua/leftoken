@@ -42,7 +42,9 @@ and keep Antigravity running to see its limits. To see the welcome window again,
 - **White dot** on the weekly arc: how much should be left if you spread usage evenly across the week.
   If the fill stops left of the dot, you are spending faster than that.
 - Tools with a single window show one continuous arc.
-- Click an icon for exact percentages and reset times.
+- Click an icon for exact percentages and reset times, plus a forecast: at your average rate since the window
+  began, whether the quota lasts until the reset or when it runs out.
+- Once a window's reset time passes it shows as full, even before Leftoken has fetched new numbers.
 <p align="center"><img src="docs/styles.png" width="536" alt="Display options on a dark and a light menu bar: status ring, color logos, monochrome ring, number mode"></p>
 
 - Each tool can show one of two logos: Claude Code or Claude, Codex or OpenAI, Antigravity or Gemini.

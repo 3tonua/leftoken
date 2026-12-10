@@ -52,7 +52,9 @@ public struct RingLayout: Equatable, Sendable {
         self.segments = segments
     }
 
+    /// Windows whose reset time has passed are drawn full, even if the last fetch predates the reset.
     public init(snapshot: UsageSnapshot?, now: Date = .now) {
+        let snapshot = snapshot?.current(now: now)
         let short = snapshot?.shortWindow
         let weekly = snapshot?.weeklyWindow
         switch (short, weekly) {

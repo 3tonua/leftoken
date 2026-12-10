@@ -25,4 +25,11 @@ public struct UsageSnapshot: Equatable, Sendable {
     }
 
     public var weeklyWindow: UsageWindow? { window(.weekly) }
+
+    /// The snapshot with windows whose reset time has passed shown as full (see `UsageWindow.current`).
+    public func current(now: Date = .now) -> UsageSnapshot {
+        var copy = self
+        copy.windows = windows.map { $0.current(now: now) }
+        return copy
+    }
 }

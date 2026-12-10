@@ -18,7 +18,8 @@ struct UsagePopoverView: View {
                 }
                 if let snapshot = state.snapshot {
                     ForEach(snapshot.windows, id: \.kind) { window in
-                        WindowRow(window: window, now: fixedNow ?? context.date)
+                        WindowRow(window: window, now: fixedNow ?? context.date,
+                                  fetchedAt: snapshot.fetchedAt, isStale: state.isStale)
                     }
                     .opacity(state.isStale ? 0.5 : 1)
                 } else if state.lastError == nil {
@@ -138,28 +139,56 @@ private struct ErrorNote: View {
 private struct WindowRow: View {
     let window: UsageWindow
     let now: Date
+    let fetchedAt: Date
+    /// The last fetch failed: no projection from old numbers.
+    let isStale: Bool
 
     var body: some View {
+        // Past its reset time the window is full again, even if the last fetch predates the reset.
+        let current = window.current(now: now)
         VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .firstTextBaseline) {
                 Text(window.kind.displayName).font(.subheadline)
                 Spacer()
-                Text("\(Int(window.remainingPercent.rounded()))% left")
+                Text("\(Int(current.remainingPercent.rounded()))% left")
                     .font(.subheadline.monospacedDigit().weight(.semibold))
             }
-            UsageBar(fraction: window.remainingPercent / 100,
-                     color: Color(nsColor: RingRenderer.color(for: window.status)))
+            UsageBar(fraction: current.remainingPercent / 100,
+                     color: Color(nsColor: RingRenderer.color(for: current.status)))
+            VStack(alignment: .leading, spacing: 2) {
             HStack {
                 if let resetsAt = window.resetsAt {
-                    Text("Resets in \(TimeRemainingFormatter.string(until: resetsAt, now: now)) · \(ResetTimeFormatter.string(resetsAt, now: now))")
+                    if window.hasReset(now: now) {
+                        Text("Reset at \(ResetTimeFormatter.string(resetsAt, now: now)) · waiting for an update")
+                    } else {
+                        Text("Resets in \(TimeRemainingFormatter.string(until: resetsAt, now: now)) · \(ResetTimeFormatter.string(resetsAt, now: now))")
+                    }
                 }
                 Spacer()
-                if let expected = window.expectedRemainingPercent(now: now), window.kind == .weekly {
+                if window.kind == .weekly, !window.hasReset(now: now),
+                   let expected = window.expectedRemainingPercent(now: now) {
                     Text(paceText(expected: expected))
                 }
             }
+            if let projection = projectionText {
+                Text(projection)
+            }
+            }
             .font(.caption)
             .foregroundStyle(.secondary)
+        }
+    }
+
+    /// Where the average rate since the window began leads, as of the last fetch.
+    private var projectionText: String? {
+        guard !isStale, !window.hasReset(now: now) else { return nil }
+        switch window.projection(now: fetchedAt) {
+        case .lastsUntilReset:
+            return "At this pace: lasts until the reset"
+        case .runsOut(let date) where date > now:
+            return "At this pace: runs out in \(TimeRemainingFormatter.string(until: date, now: now)) · \(ResetTimeFormatter.string(date, now: now))"
+        default:
+            return nil
         }
     }
 
@@ -167,7 +196,7 @@ private struct WindowRow: View {
     private func paceText(expected: Double) -> String {
         let delta = Int((window.remainingPercent - expected).rounded())
         if delta == 0 { return "On pace" }
-        return delta > 0 ? "\(delta)% under pace" : "\(-delta)% over pace"
+        return delta > 0 ? "\(delta)% to spare" : "\(-delta)% over pace"
     }
 }
 

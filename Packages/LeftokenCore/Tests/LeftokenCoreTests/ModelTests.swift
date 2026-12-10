@@ -82,3 +82,56 @@ import Testing
         #expect(ResetTimeFormatter.string(now + 3 * 86_400, now: now, calendar: calendar, locale: locale) == "Sat 09:00")
     }
 }
+
+@Suite struct WindowResetAndProjectionTests {
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    let hour: TimeInterval = 3600
+
+    @Test func windowPastItsResetIsFullWithUnknownNextReset() {
+        let window = UsageWindow(kind: .fiveHour, remainingPercent: 3, resetsAt: now - 60)
+        #expect(window.hasReset(now: now))
+        #expect(window.current(now: now) == UsageWindow(kind: .fiveHour, remainingPercent: 100, resetsAt: nil))
+
+        let live = UsageWindow(kind: .fiveHour, remainingPercent: 3, resetsAt: now + 60)
+        #expect(!live.hasReset(now: now))
+        #expect(live.current(now: now) == live)
+        #expect(!UsageWindow(kind: .weekly, remainingPercent: 40, resetsAt: nil).hasReset(now: now))
+    }
+
+    @Test func snapshotAndRingUseTheCurrentWindows() {
+        let snapshot = UsageSnapshot(provider: .claude, windows: [
+            UsageWindow(kind: .fiveHour, remainingPercent: 5, resetsAt: now - hour),
+            UsageWindow(kind: .weekly, remainingPercent: 40, resetsAt: now + 48 * hour),
+        ], fetchedAt: now - 2 * hour)
+        let current = snapshot.current(now: now)
+        #expect(current.shortWindow?.remainingPercent == 100)
+        #expect(current.weeklyWindow?.remainingPercent == 40)
+        #expect(current.fetchedAt == snapshot.fetchedAt)
+
+        let ring = RingLayout(snapshot: snapshot, now: now)
+        #expect(ring.segments[0].fillFraction == 1)
+        #expect(ring.segments[0].status == .good)
+    }
+
+    @Test func projectionExtrapolatesTheAverageRate() {
+        // 2 of 5 hours gone, 60 % used: 30 %/h, so the 40 % left lasts 80 more minutes.
+        let window = UsageWindow(kind: .fiveHour, remainingPercent: 40, resetsAt: now + 3 * hour)
+        #expect(window.projection(now: now) == .runsOut(at: now + 80 * 60))
+
+        // 2 of 5 hours gone, 20 % used: 10 %/h, 80 % would last 8 h, past the reset.
+        let slow = UsageWindow(kind: .fiveHour, remainingPercent: 80, resetsAt: now + 3 * hour)
+        #expect(slow.projection(now: now) == .lastsUntilReset)
+
+        let unused = UsageWindow(kind: .weekly, remainingPercent: 100, resetsAt: now + 72 * hour)
+        #expect(unused.projection(now: now) == .lastsUntilReset)
+    }
+
+    @Test func noProjectionWithoutEnoughToGoOn() {
+        // Window began 10 minutes ago (under 5 % of 5 hours).
+        let early = UsageWindow(kind: .fiveHour, remainingPercent: 90, resetsAt: now + 5 * hour - 600)
+        #expect(early.projection(now: now) == nil)
+        #expect(UsageWindow(kind: .fiveHour, remainingPercent: 0, resetsAt: now + hour).projection(now: now) == nil)
+        #expect(UsageWindow(kind: .fiveHour, remainingPercent: 50, resetsAt: nil).projection(now: now) == nil)
+        #expect(UsageWindow(kind: .fiveHour, remainingPercent: 50, resetsAt: now - 1).projection(now: now) == nil)
+    }
+}

@@ -8,9 +8,11 @@ final class StatusItemController: NSObject {
     let id: ProviderID
     private let item: NSStatusItem
     private let popover = NSPopover()
+    private let store: UsageStore
 
     init(id: ProviderID, store: UsageStore, settings: AppSettings) {
         self.id = id
+        self.store = store
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         super.init()
 
@@ -44,7 +46,7 @@ final class StatusItemController: NSObject {
         if showNumber {
             button.image = RingRenderer.glyphImage(provider: id, logo: logo, iconStyle: iconStyle, dimmed: dimmed)
             button.attributedTitle = Self.numberTitle(
-                snapshot: state.snapshot, showPercentSign: showPercentSign,
+                snapshot: state.snapshot?.current(now: now), showPercentSign: showPercentSign,
                 iconStyle: iconStyle, ringStyle: ringStyle, dimmed: dimmed
             )
             button.imagePosition = .imageLeft
@@ -99,16 +101,26 @@ final class StatusItemController: NSObject {
         if popover.isShown {
             popover.performClose(sender)
         } else {
+            refreshIfOld()
             popover.show(relativeTo: sender.bounds, of: sender, preferredEdge: .minY)
             popover.contentViewController?.view.window?.makeKey()
         }
+    }
+
+    /// Opening the popover fetches fresh numbers unless the last attempt was moments ago. Automatic, so a
+    /// provider's rate-limit backoff still holds (the Refresh button bypasses it).
+    private func refreshIfOld() {
+        let state = store.state(for: id)
+        guard !state.isRefreshing else { return }
+        if let last = state.lastAttempt, Date.now.timeIntervalSince(last) < 30 { return }
+        Task { await store.refresh(id, .automatic) }
     }
 
     private func tooltip(for state: UsageStore.ProviderState, now: Date) -> String {
         guard let snapshot = state.snapshot else {
             return "\(id.displayName): \(state.lastError ?? "loading…")" + (state.lastError == nil ? "" : ". Click for details.")
         }
-        let parts = snapshot.windows.map { window in
+        let parts = snapshot.current(now: now).windows.map { window in
             let reset = window.resetsAt.map { ", resets \(ResetTimeFormatter.string($0, now: now))" } ?? ""
             return "\(window.kind.displayName) \(Int(window.remainingPercent.rounded()))% left\(reset)"
         }

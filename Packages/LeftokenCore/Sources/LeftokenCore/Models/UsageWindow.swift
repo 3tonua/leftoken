@@ -71,4 +71,32 @@ public struct UsageWindow: Equatable, Sendable {
         let left = resetsAt.timeIntervalSince(now)
         return min(max(left / kind.duration, 0), 1) * 100
     }
+
+    /// The reset time has passed, so the reported numbers predate the reset (the last fetch is older).
+    public func hasReset(now: Date = .now) -> Bool {
+        resetsAt.map { $0 <= now } ?? false
+    }
+
+    /// The window as it stands now: once its reset time has passed it is full again, and the next reset is
+    /// unknown until a fetch.
+    public func current(now: Date = .now) -> UsageWindow {
+        hasReset(now: now) ? UsageWindow(kind: kind, remainingPercent: 100, resetsAt: nil) : self
+    }
+
+    public enum Projection: Equatable, Sendable {
+        case lastsUntilReset
+        case runsOut(at: Date)
+    }
+
+    /// Where the average rate of use since the window began leads. `nil` without a reset time, when nothing
+    /// is left, or in the window's first 5 % (too little use yet to say).
+    public func projection(now: Date = .now) -> Projection? {
+        guard let resetsAt, resetsAt > now, remainingPercent > 0 else { return nil }
+        let elapsed = now.timeIntervalSince(resetsAt - kind.duration)
+        guard elapsed >= kind.duration * 0.05 else { return nil }
+        let used = 100 - remainingPercent
+        guard used > 0 else { return .lastsUntilReset }
+        let runsOut = now + remainingPercent / (used / elapsed)
+        return runsOut >= resetsAt ? .lastsUntilReset : .runsOut(at: runsOut)
+    }
 }

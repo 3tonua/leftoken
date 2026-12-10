@@ -80,7 +80,7 @@ final class AppSettings {
         showPercentSign = defaults.object(forKey: Keys.showPercentSign) as? Bool ?? true
         let minutes = defaults.integer(forKey: Keys.pollMinutes)
         pollMinutes = Self.pollIntervalChoices.contains(minutes) ? minutes : 3
-        antigravityPool = defaults.string(forKey: Keys.antigravityPool).flatMap(AntigravityPool.init(rawValue:)) ?? .claudeGPT
+        antigravityPool = defaults.string(forKey: Keys.antigravityPool).flatMap(AntigravityPool.init(rawValue:)) ?? .gemini
         iconStyle = defaults.string(forKey: Keys.iconStyle).flatMap(IconStyle.init(rawValue:)) ?? .monochrome
         let storedLogos = defaults.dictionary(forKey: Keys.logos) as? [String: String] ?? [:]
         logos = Dictionary(uniqueKeysWithValues: storedLogos.compactMap { key, value in

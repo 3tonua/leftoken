@@ -112,10 +112,14 @@ struct SettingsView: View {
     }
 
     private var antigravity: some View {
-        Section("Antigravity") {
+        Section {
             Picker("Quota pool", selection: $settings.antigravityPool) {
                 ForEach(AntigravityPool.allCases) { Text($0.displayName).tag($0) }
             }
+        } header: {
+            Text("Antigravity")
+        } footer: {
+            Text("Antigravity limits Gemini and Claude / GPT models separately; show the one you use.")
         }
     }
 

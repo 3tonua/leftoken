@@ -95,6 +95,7 @@ xcodegen generate                                   # after adding/removing file
 scripts/build-icons.sh                              # after changing Design/provider-icons
 scripts/release.sh [--no-upload]                    # version from project.yml; Developer ID (team 337NH89797), notarize
                                                     # (keychain profile "metrotoken"), dist/*.dmg + .zip, draft GH release
+scripts/bump-cask.sh [version]                      # after publishing: point 3tonua/homebrew-tap cask at the release zip
 scripts/make-demo-gif.sh                            # README media: docs/demo.gif + docs/styles.png (needs ffmpeg);
                                                     # Debug app `--render-demo <dir>` (App/Demo, offscreen, fake data)
 xcodebuild -project Metrotoken.xcodeproj -scheme Metrotoken build
@@ -109,7 +110,7 @@ State this explicitly in README.
 
 ## Roadmap
 1. MVP: Claude, Codex, Antigravity.
-2. README with GIF, signed/notarized release, Homebrew cask.
+2. ✅ README with GIF, signed/notarized release (v0.1.0, Dec 2026), Homebrew cask (`3tonua/tap`).
 
 ## Working agreements
 - Communicate with the user in Russian; code, comments, commits and docs in English.

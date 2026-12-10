@@ -15,7 +15,13 @@ Your AI coding limits in the menu bar: 5-hour and weekly quotas for up to three 
 
 ## Install
 
-Download `Metrotoken-<version>.dmg` from [Releases](https://github.com/3tonua/metrotoken/releases/latest),
+With [Homebrew](https://brew.sh):
+
+```bash
+brew install --cask 3tonua/tap/metrotoken
+```
+
+Or download `Metrotoken-<version>.dmg` from [Releases](https://github.com/3tonua/metrotoken/releases/latest),
 open it and drag Metrotoken to Applications. The app is signed and notarized by Apple.
 Requires macOS 14 or later, Apple silicon or Intel.
 

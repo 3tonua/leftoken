@@ -30,12 +30,13 @@ public enum ProviderError: Error, Equatable, Sendable, LocalizedError {
     case http(status: Int)
     case unexpectedResponse(String)
 
+    /// Short title of the problem; `recoverySuggestion` says what to do about it.
     public var errorDescription: String? {
         switch self {
         case .notImplemented: "Not implemented yet"
-        case .notAuthenticated(let hint): "Not signed in. \(hint)"
-        case .keychainDenied: "Keychain access was not allowed. Click Refresh and choose “Always Allow”."
-        case .tokenExpired(let hint): "Sign-in token expired. \(hint)"
+        case .notAuthenticated: "Not signed in"
+        case .keychainDenied: "Keychain access not allowed"
+        case .tokenExpired: "Sign-in expired"
         case .rateLimited(let until):
             if let until {
                 "Rate limited, retrying in \(TimeRemainingFormatter.string(until: until))"
@@ -45,6 +46,15 @@ public enum ProviderError: Error, Equatable, Sendable, LocalizedError {
         case .notRunning(let app): "\(app) is not running"
         case .http(let status): "HTTP \(status)"
         case .unexpectedResponse(let detail): "Unexpected response: \(detail)"
+        }
+    }
+
+    public var recoverySuggestion: String? {
+        switch self {
+        case .notAuthenticated(let hint), .tokenExpired(let hint): hint
+        case .keychainDenied: "Click Refresh and choose “Always Allow”."
+        case .notRunning(let app): "Open \(app). Its limits update while it runs."
+        case .notImplemented, .rateLimited, .http, .unexpectedResponse: nil
         }
     }
 }

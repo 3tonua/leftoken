@@ -147,6 +147,7 @@ private final class PortTransport: HTTPTransport, @unchecked Sendable {
                                            transport: PortTransport([:]), now: { .now })
         await #expect(throws: ProviderError.notRunning("Antigravity")) { try await provider.fetch(.automatic) }
         #expect(ProviderError.notRunning("Antigravity").localizedDescription == "Antigravity is not running")
+        #expect(ProviderError.notRunning("Antigravity").recoverySuggestion == "Open Antigravity. Its limits update while it runs.")
     }
 
     @Test func requestShape() throws {

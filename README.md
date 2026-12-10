@@ -13,6 +13,15 @@ Your AI coding limits in the menu bar: 5-hour and weekly quotas for up to three 
 - **Pace, not just percent.** A dot on the weekly arc shows where you should be if you spread the week evenly,
   so you can tell early whether this week's quota will last.
 
+## Install
+
+Download `Metrotoken-<version>.dmg` from [Releases](https://github.com/3tonua/metrotoken/releases/latest),
+open it and drag Metrotoken to Applications. The app is signed and notarized by Apple.
+Requires macOS 14 or later, Apple silicon or Intel.
+
+Metrotoken lives in the menu bar only (no Dock icon). It reads the sign-ins already on that Mac, so sign in to
+Claude Code and Codex there, and keep Antigravity running to see its limits.
+
 ## How to read the icon
 
 - **Top arc**: the 5-hour window. **Bottom arc**: the weekly window.
@@ -42,6 +51,20 @@ Metrotoken does not use Antigravity's Google sign-in.
 The first time Metrotoken reads Claude Code's token, macOS asks for permission to access the "Claude Code-credentials" Keychain item.
 Choose **Always Allow**. If the token has expired, open Claude Code once and Metrotoken will pick up the fresh token.
 
+## Troubleshooting
+
+Click the icon: when something is wrong, the popover says what and how to fix it. A dimmed icon means the numbers
+are from the last successful update. Metrotoken keeps checking, so fresh numbers return on their own once the cause
+is fixed (or click Refresh).
+
+- **Sign-in expired (Claude).** Claude Code renews its sign-in only while you use it, and Metrotoken never renews it
+  for you. Run `claude` in Terminal and send any message, then click Refresh. Still failing? Run `/login` in Claude Code.
+- **Sign-in expired (Codex).** Same idea: open Codex and send any message. Still failing? Run `codex login`.
+- **Not signed in.** Sign in to the tool on this Mac (`claude`, or `codex login` with ChatGPT).
+  A Codex API key has no plan limits to show.
+- **Keychain access not allowed.** Click Refresh and choose **Always Allow** in the macOS prompt.
+- **Antigravity is not running.** Its limits come from the running app; open Antigravity.
+
 ## Building
 
 Requires Xcode 16+ and [XcodeGen](https://github.com/yonaskolb/XcodeGen).
@@ -53,6 +76,9 @@ open Metrotoken.xcodeproj
 ```
 
 Unit tests: `cd Packages/MetrotokenCore && swift test`.
+
+Releases: `scripts/release.sh` builds a universal app signed with Developer ID, notarizes it, packages a DMG and a
+zip into `dist/` and drafts a GitHub release (one-time setup is described at the top of the script).
 
 The demo GIF and the styles image are rendered by the app's own drawing code with made-up usage:
 `scripts/make-demo-gif.sh` (needs `brew install ffmpeg`) writes `docs/demo.gif` and `docs/styles.png`.

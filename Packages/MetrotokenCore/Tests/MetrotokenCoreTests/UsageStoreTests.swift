@@ -37,6 +37,7 @@ private struct FlakyProvider: Provider {
         #expect(state.snapshot != nil)
         #expect(state.isStale)
         #expect(state.lastError == "HTTP 500")
+        #expect(state.lastErrorHelp == nil)
         #expect(state.isRefreshing == false)
 
         toggle.fail = false
@@ -54,5 +55,22 @@ private struct FlakyProvider: Provider {
 
         store.setProviders([MockProvider(id: .claude, latency: .zero)])
         #expect(store.states.keys.sorted { $0.rawValue < $1.rawValue } == [.claude])
+    }
+}
+
+private struct ExpiredProvider: Provider {
+    let id = ProviderID.claude
+    func fetch(_ trigger: FetchTrigger) async throws -> UsageSnapshot {
+        throw ProviderError.tokenExpired(hint: "Run `claude`.")
+    }
+}
+
+@Suite struct UsageStoreErrorHelpTests {
+    @Test @MainActor func keepsRecoverySuggestion() async {
+        let store = UsageStore(providers: [ExpiredProvider()])
+        await store.refreshAll()
+        let state = store.state(for: .claude)
+        #expect(state.lastError == "Sign-in expired")
+        #expect(state.lastErrorHelp == "Run `claude`.")
     }
 }

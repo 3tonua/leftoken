@@ -93,6 +93,8 @@ Before implementing any adapter, verify current endpoints/response format agains
 ```bash
 xcodegen generate                                   # after adding/removing files or editing project.yml
 scripts/build-icons.sh                              # after changing Design/provider-icons
+scripts/release.sh [--no-upload]                    # version from project.yml; Developer ID (team 337NH89797), notarize
+                                                    # (keychain profile "metrotoken"), dist/*.dmg + .zip, draft GH release
 scripts/make-demo-gif.sh                            # README media: docs/demo.gif + docs/styles.png (needs ffmpeg);
                                                     # Debug app `--render-demo <dir>` (App/Demo, offscreen, fake data)
 xcodebuild -project Metrotoken.xcodeproj -scheme Metrotoken build

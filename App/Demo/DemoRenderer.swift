@@ -26,6 +26,9 @@ enum DemoRenderer {
                 try png(rep).write(to: frames.appendingPathComponent(String(format: "%03d.png", index)))
             }
             try png(StyleSheet.render()).write(to: directory.appendingPathComponent("styles.png"))
+            // Not in the README: for checking how an expired sign-in reads.
+            let expired = await scene.frame(40, failure: .tokenExpired(hint: ClaudeProvider.expiredHint))
+            try png(expired).write(to: directory.appendingPathComponent("error-expired.png"))
             print("Rendered \(DemoScene.frameCount) frames and styles.png to \(directory.path)")
         } catch {
             FileHandle.standardError.write(Data("render-demo failed: \(error)\n".utf8))
@@ -194,7 +197,8 @@ private final class DemoScene {
         Self.startHour + (Self.endHour - Self.startHour) * Double(frame) / Double(Self.frameCount - 1)
     }
 
-    func frame(_ index: Int) async -> NSBitmapImageRep {
+    /// `failure`: Claude's next update fails with it, so the popover shows the error over earlier data.
+    func frame(_ index: Int, failure: ProviderError? = nil) async -> NSBitmapImageRep {
         let hour = hour(of: index)
         // A real Wednesday, so reset times ("14:00", "Sat 09:00") match the menu bar clock.
         let realNow = Self.wednesday.addingTimeInterval(hour * 3600)
@@ -204,6 +208,10 @@ private final class DemoScene {
         // Feed the popover through the real store.
         store.setProviders([FixedProvider(snapshot: snapshots[0])])
         await store.refresh(.claude)
+        if let failure {
+            store.setProviders([FailingProvider(error: failure)])
+            await store.refresh(.claude)
+        }
         try? await Task.sleep(for: .milliseconds(40)) // let SwiftUI apply the change
         let popoverSize = popover.fittingSize
         popoverWindow.setContentSize(popoverSize)
@@ -215,6 +223,7 @@ private final class DemoScene {
         let popoverImage = NSImage(size: popoverSize)
         popoverImage.addRepresentation(popoverRep)
 
+        let size = NSSize(width: self.size.width, height: max(self.size.height, barHeight + popoverSize.height + 40))
         return DemoRenderer.draw(size: size) { ctx in
             DemoRenderer.wallpaper(CGRect(origin: .zero, size: size), ctx: ctx)
             // Menu bar.
@@ -239,7 +248,8 @@ private final class DemoScene {
             for (tool, snapshot) in zip(tools, snapshots).reversed() {
                 x -= itemWidth + itemGap
                 let ring = RingRenderer.image(layout: RingLayout(snapshot: snapshot, now: realNow), provider: tool.id,
-                                              logo: tool.id.defaultLogo, iconStyle: .monochrome, dimmed: false)
+                                              logo: tool.id.defaultLogo, iconStyle: .monochrome,
+                                              dimmed: failure != nil && tool.id == .claude)
                 DemoRenderer.drawIcon(ring, x: x, barHeight: barHeight)
                 if tool.id == .claude { claudeCenter = x + itemWidth / 2 }
             }
@@ -280,6 +290,12 @@ private final class DemoScene {
         let minutes = Int((hour * 60).rounded())
         return String(format: "Wed %d:%02d", minutes / 60, minutes % 60)
     }
+}
+
+private struct FailingProvider: Provider {
+    let error: ProviderError
+    var id: ProviderID { .claude }
+    func fetch(_ trigger: FetchTrigger) async throws -> UsageSnapshot { throw error }
 }
 
 private struct FixedProvider: Provider {

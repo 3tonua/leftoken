@@ -7,7 +7,10 @@ import Observation
 public final class UsageStore {
     public struct ProviderState: Equatable, Sendable {
         public var snapshot: UsageSnapshot?
+        /// Short title of the last error (`nil` after a success).
         public var lastError: String?
+        /// What the user can do about it, if anything.
+        public var lastErrorHelp: String?
         public var lastAttempt: Date?
         public var isRefreshing = false
 
@@ -76,8 +79,10 @@ public final class UsageStore {
         case .success(let snapshot):
             state.snapshot = snapshot
             state.lastError = nil
+            state.lastErrorHelp = nil
         case .failure(let error):
             state.lastError = error.localizedDescription
+            state.lastErrorHelp = (error as? LocalizedError)?.recoverySuggestion
         }
         states[id] = state
     }

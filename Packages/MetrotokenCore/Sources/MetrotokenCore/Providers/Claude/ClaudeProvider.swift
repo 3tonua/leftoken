@@ -10,8 +10,12 @@ public final class ClaudeProvider: Provider {
 
     static let usageURL = URL(string: "https://api.anthropic.com/api/oauth/usage")!
     static let betaHeader = "oauth-2025-04-20"
-    static let signInHint = "Run `claude` and sign in."
-    static let expiredHint = "Open Claude Code to refresh it."
+    static let signInHint = "Run `claude` in Terminal and sign in. Metrotoken picks it up within a few minutes."
+    /// Claude Code renews its token only while it is used, and Metrotoken never refreshes it itself.
+    public static let expiredHint = """
+        Claude Code renews it only while you use it. Run `claude` in Terminal and send any message, \
+        then click Refresh. Still failing? Run `/login` in Claude Code.
+        """
 
     private let readCredentials: @Sendable () throws -> ClaudeCredentials
     private let transport: any HTTPTransport

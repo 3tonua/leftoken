@@ -99,12 +99,17 @@ final class StatusItemController: NSObject {
 
     private func tooltip(for state: UsageStore.ProviderState, now: Date) -> String {
         guard let snapshot = state.snapshot else {
-            return "\(id.displayName): \(state.lastError ?? "loading…")"
+            return "\(id.displayName): \(state.lastError ?? "loading…")" + (state.lastError == nil ? "" : ". Click for details.")
         }
         let parts = snapshot.windows.map { window in
             let reset = window.resetsAt.map { ", resets \(ResetTimeFormatter.string($0, now: now))" } ?? ""
             return "\(window.kind.displayName) \(Int(window.remainingPercent.rounded()))% left\(reset)"
         }
-        return "\(id.displayName) — " + parts.joined(separator: "; ")
+        let summary = "\(id.displayName) — " + parts.joined(separator: "; ")
+        // Old numbers look current at a glance; say why they stopped updating.
+        guard let error = state.lastError else { return summary }
+        return "\(id.displayName): \(error). Showing data from "
+            + RelativeDateTimeFormatter().localizedString(for: snapshot.fetchedAt, relativeTo: now)
+            + ". Click for details.\n" + summary
     }
 }

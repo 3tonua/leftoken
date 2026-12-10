@@ -13,18 +13,16 @@ struct UsagePopoverView: View {
         TimelineView(.periodic(from: .now, by: 30)) { context in
             VStack(alignment: .leading, spacing: 12) {
                 header(state)
+                if let error = state.lastError {
+                    ErrorNote(title: error, help: state.lastErrorHelp, showingEarlierData: state.snapshot != nil)
+                }
                 if let snapshot = state.snapshot {
                     ForEach(snapshot.windows, id: \.kind) { window in
                         WindowRow(window: window, now: fixedNow ?? context.date)
                     }
+                    .opacity(state.isStale ? 0.5 : 1)
                 } else if state.lastError == nil {
                     ProgressView().controlSize(.small).frame(maxWidth: .infinity)
-                }
-                if let error = state.lastError {
-                    Label(state.snapshot == nil ? error : "Showing earlier data — \(error)",
-                          systemImage: "exclamationmark.triangle")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
                 }
                 Divider()
                 footer(state, now: fixedNow ?? context.date)
@@ -87,6 +85,39 @@ struct UsagePopoverView: View {
             .help("Quit Metrotoken")
         }
         .buttonStyle(.borderless)
+    }
+}
+
+/// Why the data is missing or old, and what to do about it.
+private struct ErrorNote: View {
+    let title: String
+    let help: String?
+    let showingEarlierData: Bool
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .foregroundStyle(.yellow)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title).font(.subheadline.weight(.semibold))
+                if let help {
+                    // Markdown, so `claude` renders as code.
+                    Text(LocalizedStringKey(help))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if showingEarlierData {
+                    Text("The numbers below are from the last update. Fresh ones appear on their own once this is fixed.")
+                        .font(.caption)
+                        .foregroundStyle(.tertiary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.yellow.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
     }
 }
 

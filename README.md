@@ -54,7 +54,7 @@ and keep Antigravity running to see its limits. To see the welcome window again,
 
 ## Updates
 
-Leftoken checks for updates once a day in the background and downloads them quietly. When one is ready, the popover
+Leftoken checks for updates at launch and once a day in the background and downloads them quietly. When one is ready, the popover
 and Settings show **Leftoken X is available** with an **Update** button that installs it and relaunches the app.
 Turn off **Check for updates automatically** in Settings to check only with **Check Now**. Updates are signed and
 come from this repository's GitHub releases. (Leftoken 0.2.0 and earlier have no updater; update those once by hand.)

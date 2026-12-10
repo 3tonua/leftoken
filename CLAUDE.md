@@ -78,8 +78,8 @@ Before implementing any adapter, verify current endpoints/response format agains
 - Ring geometry/math lives in Core (`RingLayout`, tested); `RingRenderer` only draws it.
 - `Provider.fetch(_ trigger:)`: `.automatic` (polling) may be skipped by backoffs; `.user` (Refresh button) always tries.
 - Demo mode (`MockProvider` for every tool) is a Debug-only setting, off by default; release builds ignore it.
-- Updates: Sparkle 2 (SPM) behind `App/Updates/Updater`, with no Sparkle windows for scheduled checks: daily quiet
-  check + silent download, then "X is available" + Update in the popover and Settings; Update runs Sparkle's
+- Updates: Sparkle 2 (SPM) behind `App/Updates/Updater`, with no Sparkle windows for scheduled checks: quiet check at launch and
+  daily + silent download, then "X is available" + Update in the popover and Settings; Update runs Sparkle's
   immediate-install handler (falls back to Sparkle's window if not downloaded yet). Feed: `appcast.xml` attached to
   each GitHub release (`SUFeedURL` = releases/latest/download/appcast.xml), written and EdDSA-signed by
   `release.sh`; private key in the login Keychain (back up with `generate_keys -x`), public key in project.yml.

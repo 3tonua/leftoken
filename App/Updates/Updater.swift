@@ -35,13 +35,19 @@ final class Updater: NSObject {
         updater.automaticallyChecksForUpdates = false
         #endif
         controller.startUpdater()
+        // Sparkle's schedule is "once a day since the last check"; also check at every launch.
+        if updater.automaticallyChecksForUpdates {
+            DispatchQueue.main.async { [self] in
+                if updater.canCheckForUpdates { updater.checkForUpdatesInBackground() }
+            }
+        }
     }
 
     var availableVersion: String? {
         if case .available(let version, _) = status { version } else { nil }
     }
 
-    /// Background checks (daily) and silent downloads go together.
+    /// Background checks (at launch and daily) and silent downloads go together.
     var automaticallyChecksForUpdates: Bool {
         get {
             access(keyPath: \.automaticallyChecksForUpdates)

@@ -9,6 +9,8 @@ final class AppSettings {
     static let shared = AppSettings()
     static let maxProviders = 3
     static let pollIntervalChoices = [2, 3, 5]
+    /// Percent left at which to notify; 0 = off.
+    static let alertThresholdChoices = [5, 10, 15, 20]
 
     /// Ordered left to right in the menu bar.
     var enabledProviders: [ProviderID] {
@@ -43,6 +45,23 @@ final class AppSettings {
         didSet { defaults.set(useDemoData, forKey: Keys.useDemoData) }
     }
 
+    /// Notify when the 5-hour (or daily) limit has this many percent left; `nil` = off.
+    var shortAlertThreshold: Int? {
+        didSet { defaults.set(shortAlertThreshold ?? 0, forKey: Keys.shortAlertThreshold) }
+    }
+    /// Notify when the weekly limit has this many percent left; `nil` = off.
+    var weeklyAlertThreshold: Int? {
+        didSet { defaults.set(weeklyAlertThreshold ?? 0, forKey: Keys.weeklyAlertThreshold) }
+    }
+    /// Notify when a used 5-hour (or daily) window resets.
+    var notifyOnShortReset: Bool {
+        didSet { defaults.set(notifyOnShortReset, forKey: Keys.notifyOnShortReset) }
+    }
+
+    var alertRules: LimitAlertRules {
+        LimitAlertRules(shortThreshold: shortAlertThreshold, weeklyThreshold: weeklyAlertThreshold)
+    }
+
     /// The welcome window was finished once; afterwards the app starts straight in the menu bar.
     var hasCompletedOnboarding: Bool {
         didSet { defaults.set(hasCompletedOnboarding, forKey: Keys.hasCompletedOnboarding) }
@@ -71,6 +90,13 @@ final class AppSettings {
         })
         ringStyle = defaults.string(forKey: Keys.ringStyle).flatMap(RingStyle.init(rawValue:)) ?? .status
         useDemoData = defaults.object(forKey: Keys.useDemoData) as? Bool ?? false
+        shortAlertThreshold = Self.alertThreshold(defaults.integer(forKey: Keys.shortAlertThreshold))
+        weeklyAlertThreshold = Self.alertThreshold(defaults.integer(forKey: Keys.weeklyAlertThreshold))
+        notifyOnShortReset = defaults.bool(forKey: Keys.notifyOnShortReset)
+    }
+
+    private static func alertThreshold(_ stored: Int) -> Int? {
+        alertThresholdChoices.contains(stored) ? stored : nil
     }
 
     func logo(for id: ProviderID) -> ProviderLogo { logos[id] ?? id.defaultLogo }
@@ -100,6 +126,9 @@ final class AppSettings {
         static let ringStyle = "ringStyle"
         static let logos = "logos"
         static let hasCompletedOnboarding = "hasCompletedOnboarding"
+        static let shortAlertThreshold = "shortAlertThreshold"
+        static let weeklyAlertThreshold = "weeklyAlertThreshold"
+        static let notifyOnShortReset = "notifyOnShortReset"
     }
 }
 

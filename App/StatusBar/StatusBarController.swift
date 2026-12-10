@@ -14,6 +14,9 @@ final class StatusBarController {
         store = UsageStore(providers: [])
         observeSettings()
         observeStore()
+        NotificationController.shared.attach(store: store, settings: settings) { [weak self] id in
+            self?.items[id]?.showPopover()
+        }
     }
 
     // MARK: - Settings → providers and items

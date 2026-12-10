@@ -48,6 +48,13 @@ and keep Antigravity running to see its limits. To see the welcome window again,
 - Prefer a quieter look? Set **Ring colors** to Monochrome: the arcs take the logo's color (for example, white),
   and the fill alone shows what is left.
 
+## Notifications
+
+In Settings → Notifications, pick when to be warned: when 5, 10, 15 or 20% of the **5-hour** limit is left, and
+separately for the **weekly** limit. Each alert comes once per window and again only after the window resets.
+You can also be notified when a used 5-hour window resets. Click a notification to open that tool's details.
+macOS asks for permission the first time you turn one on.
+
 ## Privacy
 
 Leftoken reads your existing sign-ins (for example, Claude Code's token in the Keychain or `~/.codex/auth.json`)

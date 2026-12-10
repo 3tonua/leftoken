@@ -88,6 +88,13 @@ final class StatusItemController: NSObject {
         NSStatusBar.system.removeStatusItem(item)
     }
 
+    /// Opens the popover (from a notification click).
+    func showPopover() {
+        guard let button = item.button, !popover.isShown else { return }
+        NSApp.activate(ignoringOtherApps: true)
+        togglePopover(button)
+    }
+
     @objc private func togglePopover(_ sender: NSStatusBarButton) {
         if popover.isShown {
             popover.performClose(sender)

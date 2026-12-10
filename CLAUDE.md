@@ -78,6 +78,10 @@ Before implementing any adapter, verify current endpoints/response format agains
 - Ring geometry/math lives in Core (`RingLayout`, tested); `RingRenderer` only draws it.
 - `Provider.fetch(_ trigger:)`: `.automatic` (polling) may be skipped by backoffs; `.user` (Refresh button) always tries.
 - Demo mode (`MockProvider` for every tool) is a setting, off by default.
+- Notifications (`App/Notifications/NotificationController`): low-limit alerts per window (thresholds 5/10/15/20%
+  left, separate for short and weekly) decided by Core `LimitAlertTracker` (once per window, persisted in
+  UserDefaults), plus optional reset reminders scheduled at `resetsAt` (`ResetReminder`). Only fresh, non-demo data
+  notifies; permission is requested when a setting is turned on. Debug: `--test-notification` posts a sample.
 - First launch: `App/Onboarding/` welcome window (tool detection via Core `ProviderDetection`, which never reads a
   token: Keychain check is attributes-only, so no prompt). Status items and polling start only after it closes, so
   the Keychain prompt follows its explanation. `hasCompletedOnboarding` defaults to true for users with existing

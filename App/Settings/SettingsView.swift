@@ -26,6 +26,14 @@ struct SettingsView: View {
             .onAppear { launchAtLogin.refresh() }
 
             Section {
+                LabeledContent("Welcome window") {
+                    Button("Show Welcome…") { WelcomeWindowController.shared.show(settings: settings) }
+                }
+            } footer: {
+                Text("Checks which tools are signed in on this Mac.")
+            }
+
+            Section {
                 ForEach(ProviderID.allCases) { id in
                     Toggle(id.displayName, isOn: Binding(
                         get: { settings.isEnabled(id) },

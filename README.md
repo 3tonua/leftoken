@@ -26,8 +26,10 @@ Or download `Leftoken-<version>.dmg` from [Releases](https://github.com/3tonua/l
 open it and drag Leftoken to Applications. The app is signed and notarized by Apple.
 Requires macOS 14 or later, Apple silicon or Intel.
 
-Leftoken lives in the menu bar only (no Dock icon); turn on **Open at login** in its Settings to start it with your Mac. It reads the sign-ins already on that Mac, so sign in to
-Claude Code and Codex there, and keep Antigravity running to see its limits.
+On first launch a welcome window shows which tools are signed in on this Mac, lets you pick the ones to show
+and turn on **Open at login**, and explains the Keychain prompt that follows. After that Leftoken lives in the
+menu bar only (no Dock icon). It reads the sign-ins already on that Mac, so sign in to Claude Code and Codex there,
+and keep Antigravity running to see its limits. To see the welcome window again, use **Show Welcome…** in Settings.
 
 ## How to read the icon
 

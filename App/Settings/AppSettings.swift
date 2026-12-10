@@ -43,10 +43,18 @@ final class AppSettings {
         didSet { defaults.set(useDemoData, forKey: Keys.useDemoData) }
     }
 
+    /// The welcome window was finished once; afterwards the app starts straight in the menu bar.
+    var hasCompletedOnboarding: Bool {
+        didSet { defaults.set(hasCompletedOnboarding, forKey: Keys.hasCompletedOnboarding) }
+    }
+
     @ObservationIgnored private let defaults: UserDefaults
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
+        // People who used Leftoken before the welcome window existed already have provider settings.
+        hasCompletedOnboarding = defaults.object(forKey: Keys.hasCompletedOnboarding) as? Bool
+            ?? (defaults.object(forKey: Keys.enabledProviders) != nil)
         let stored = defaults.stringArray(forKey: Keys.enabledProviders)?.compactMap(ProviderID.init(rawValue:))
         enabledProviders = stored ?? ProviderID.allCases
         showFiveHourNumber = defaults.object(forKey: Keys.showFiveHourNumber) as? Bool ?? false
@@ -91,6 +99,7 @@ final class AppSettings {
         static let iconStyle = "iconStyle"
         static let ringStyle = "ringStyle"
         static let logos = "logos"
+        static let hasCompletedOnboarding = "hasCompletedOnboarding"
     }
 }
 

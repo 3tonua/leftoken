@@ -14,6 +14,8 @@ public final class AntigravityProvider: Provider {
 
     static let appName = "Antigravity"
     static let servicePath = "/exa.language_server_pb.LanguageServerService/"
+    static let keepRunningNote = "Limits update while Antigravity is running."
+    static let installHint = "Install Antigravity and sign in. Limits update while it is running."
 
     private let locate: @Sendable () throws -> AntigravityServer
     private let transport: any HTTPTransport

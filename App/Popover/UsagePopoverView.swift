@@ -1,4 +1,4 @@
-import MetrotokenCore
+import LeftokenCore
 import SwiftUI
 
 struct UsagePopoverView: View {
@@ -82,7 +82,7 @@ struct UsagePopoverView: View {
             } label: {
                 Image(systemName: "power")
             }
-            .help("Quit Metrotoken")
+            .help("Quit Leftoken")
         }
         .buttonStyle(.borderless)
     }

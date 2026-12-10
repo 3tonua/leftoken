@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import MetrotokenCore
+@testable import LeftokenCore
 
 private func fixture(_ name: String) throws -> Data {
     let url = try #require(Bundle.module.url(forResource: name, withExtension: "json", subdirectory: "Fixtures"))

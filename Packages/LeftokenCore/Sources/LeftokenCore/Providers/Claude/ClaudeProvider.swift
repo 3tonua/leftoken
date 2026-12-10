@@ -10,8 +10,8 @@ public final class ClaudeProvider: Provider {
 
     static let usageURL = URL(string: "https://api.anthropic.com/api/oauth/usage")!
     static let betaHeader = "oauth-2025-04-20"
-    static let signInHint = "Run `claude` in Terminal and sign in. Metrotoken picks it up within a few minutes."
-    /// Claude Code renews its token only while it is used, and Metrotoken never refreshes it itself.
+    static let signInHint = "Run `claude` in Terminal and sign in. Leftoken picks it up within a few minutes."
+    /// Claude Code renews its token only while it is used, and Leftoken never refreshes it itself.
     public static let expiredHint = """
         Claude Code renews it only while you use it. Run `claude` in Terminal and send any message, \
         then click Refresh. Still failing? Run `/login` in Claude Code.
@@ -80,7 +80,7 @@ public final class ClaudeProvider: Provider {
 }
 
 extension ClaudeProvider {
-    /// Raw response body, for diagnostics (`metrotoken-probe`). Never logs the token.
+    /// Raw response body, for diagnostics (`leftoken-probe`). Never logs the token.
     public static func fetchRawUsage() async throws -> (status: Int, body: Data) {
         let credentials = try ClaudeCredentialsReader().read()
         let (data, response) = try await URLSessionTransport().data(for: request(token: credentials.accessToken))

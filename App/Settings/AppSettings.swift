@@ -1,5 +1,5 @@
 import AppKit
-import MetrotokenCore
+import LeftokenCore
 import Observation
 
 /// User preferences, persisted in UserDefaults.

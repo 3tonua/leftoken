@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import MetrotokenCore
+@testable import LeftokenCore
 
 @Suite struct RingLayoutTests {
     let now = Date(timeIntervalSince1970: 1_800_000_000)

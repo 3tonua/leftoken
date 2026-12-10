@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 @main
-struct MetrotokenApp: App {
+struct LeftokenApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
     var body: some Scene {

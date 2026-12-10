@@ -1,5 +1,5 @@
 import AppKit
-import MetrotokenCore
+import LeftokenCore
 import SwiftUI
 
 /// One menu bar icon and its popover.
@@ -14,7 +14,7 @@ final class StatusItemController: NSObject {
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         super.init()
 
-        item.autosaveName = "metrotoken.\(id.rawValue)"
+        item.autosaveName = "leftoken.\(id.rawValue)"
         if let button = item.button {
             button.target = self
             button.action = #selector(togglePopover(_:))

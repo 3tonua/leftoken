@@ -2,7 +2,7 @@ import Foundation
 
 /// Codex CLI's ChatGPT sign-in from `auth.json`.
 ///
-/// Read-only: Metrotoken never refreshes or rewrites it. Refreshing rotates the refresh token
+/// Read-only: Leftoken never refreshes or rewrites it. Refreshing rotates the refresh token
 /// and could sign Codex out; Codex refreshes it itself when it runs.
 struct CodexCredentials: Sendable, Equatable {
     var accessToken: String

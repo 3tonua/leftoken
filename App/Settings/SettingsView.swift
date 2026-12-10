@@ -1,4 +1,4 @@
-import MetrotokenCore
+import LeftokenCore
 import SwiftUI
 
 struct SettingsView: View {
@@ -15,7 +15,7 @@ struct SettingsView: View {
             } footer: {
                 if launchAtLogin.needsApproval {
                     HStack {
-                        Text("Allow Metrotoken in Login Items to finish.")
+                        Text("Allow Leftoken in Login Items to finish.")
                         Button("Open Login Items…") { launchAtLogin.openLoginItemsSettings() }
                             .buttonStyle(.link)
                     }
@@ -80,7 +80,7 @@ struct SettingsView: View {
             }
 
             Section {
-                Text("Metrotoken reads your existing sign-ins locally and only sends them to each tool's own usage endpoint. Nothing is stored or sent anywhere else.")
+                Text("Leftoken reads your existing sign-ins locally and only sends them to each tool's own usage endpoint. Nothing is stored or sent anywhere else.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
             }

@@ -1,9 +1,9 @@
 #if DEBUG
 import AppKit
-import MetrotokenCore
+import LeftokenCore
 import SwiftUI
 
-/// Renders the README demo offscreen: `Metrotoken --render-demo <dir>` writes `frames/NNN.png`
+/// Renders the README demo offscreen: `Leftoken --render-demo <dir>` writes `frames/NNN.png`
 /// (a time-lapse of a working day in the menu bar, with Claude's popover open) and `styles.png`,
 /// then quits. `scripts/make-demo-gif.sh` turns the frames into `docs/demo.gif`.
 /// Debug builds only; uses the app's own renderer and popover, with made-up usage.
@@ -175,8 +175,8 @@ private final class DemoScene {
     let itemGap: CGFloat = 12
 
     init() {
-        let defaults = UserDefaults(suiteName: "metrotoken.render-demo")!
-        defaults.removePersistentDomain(forName: "metrotoken.render-demo")
+        let defaults = UserDefaults(suiteName: "leftoken.render-demo")!
+        defaults.removePersistentDomain(forName: "leftoken.render-demo")
         settings = AppSettings(defaults: defaults)
         popover = NSHostingView(rootView: UsagePopoverView(id: .claude, store: store, settings: settings))
         popover.appearance = NSAppearance(named: .darkAqua)

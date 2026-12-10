@@ -92,7 +92,7 @@ public final class AntigravityProvider: Provider {
 }
 
 extension AntigravityProvider {
-    /// Raw response bodies, for diagnostics (`metrotoken-probe`). Never prints the token.
+    /// Raw response bodies, for diagnostics (`leftoken-probe`). Never prints the token.
     public static func fetchRaw(_ method: String) async throws -> (status: Int, body: Data) {
         let server = try AntigravityServer.locate()
         let body = method == "RetrieveUserQuotaSummary" ? ["forceRefresh": false] : metadataBody

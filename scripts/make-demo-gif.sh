@@ -9,10 +9,10 @@ trap 'rm -rf "$work"' EXIT
 
 cd "$root"
 xcodegen generate --quiet
-xcodebuild -project Metrotoken.xcodeproj -scheme Metrotoken -configuration Debug \
+xcodebuild -project Leftoken.xcodeproj -scheme Leftoken -configuration Debug \
     -derivedDataPath "$work/build" build -quiet
 
-"$work/build/Build/Products/Debug/Metrotoken.app/Contents/MacOS/Metrotoken" --render-demo "$work/out"
+"$work/build/Build/Products/Debug/Leftoken.app/Contents/MacOS/Leftoken" --render-demo "$work/out"
 
 mkdir -p docs
 cp "$work/out/styles.png" docs/styles.png

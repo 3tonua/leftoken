@@ -8,9 +8,9 @@ import Foundation
 public final class CodexProvider: Provider {
     public let id = ProviderID.codex
 
-    static let signInHint = "Run `codex login` in Terminal and sign in with ChatGPT. Metrotoken picks it up within a few minutes."
+    static let signInHint = "Run `codex login` in Terminal and sign in with ChatGPT. Leftoken picks it up within a few minutes."
     static let apiKeyModeHint = "Codex uses an API key, which has no plan limits. Sign in with ChatGPT to see them."
-    /// Codex renews its token only while it is used, and Metrotoken never refreshes it itself.
+    /// Codex renews its token only while it is used, and Leftoken never refreshes it itself.
     static let expiredHint = """
         Codex renews it only while you use it. Open Codex and send any message, \
         then click Refresh. Still failing? Run `codex login` in Terminal.
@@ -81,7 +81,7 @@ public final class CodexProvider: Provider {
 }
 
 extension CodexProvider {
-    /// Raw response body, for diagnostics (`metrotoken-probe`). Never logs the token.
+    /// Raw response body, for diagnostics (`leftoken-probe`). Never logs the token.
     public static func fetchRawUsage() async throws -> (status: Int, body: Data) {
         let home = CodexHome()
         let credentials = try home.readCredentials()

@@ -1,4 +1,4 @@
-name: Metrotoken
+name: Leftoken
 options:
   bundleIdPrefix: com.3tonua
   deploymentTarget:
@@ -8,33 +8,33 @@ options:
 settings:
   base:
     SWIFT_VERSION: "6.0"
-    MARKETING_VERSION: "0.1.0"
+    MARKETING_VERSION: "0.1.1"
     CURRENT_PROJECT_VERSION: "1"
 
 packages:
-  MetrotokenCore:
-    path: Packages/MetrotokenCore
+  LeftokenCore:
+    path: Packages/LeftokenCore
 
 targets:
-  Metrotoken:
+  Leftoken:
     type: application
     platform: macOS
     sources:
       - App
     dependencies:
-      - package: MetrotokenCore
+      - package: LeftokenCore
     info:
       path: App/Resources/Info.plist
       properties:
         LSUIElement: true
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
-        CFBundleDisplayName: Metrotoken
+        CFBundleDisplayName: Leftoken
         LSApplicationCategoryType: public.app-category.developer-tools
         NSHumanReadableCopyright: "© 2026 Anton Ivanov. MIT License."
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.3tonua.metrotoken
+        PRODUCT_BUNDLE_IDENTIFIER: com.3tonua.leftoken
         GENERATE_INFOPLIST_FILE: NO
         # No App Sandbox: the app reads other tools' Keychain items, ~/.codex and process arguments.
         ENABLE_HARDENED_RUNTIME: YES

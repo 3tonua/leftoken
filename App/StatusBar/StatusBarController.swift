@@ -1,5 +1,5 @@
 import AppKit
-import MetrotokenCore
+import LeftokenCore
 import Observation
 
 /// Owns the usage store and one status item per enabled provider; keeps both in sync with settings.

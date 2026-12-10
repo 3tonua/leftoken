@@ -3,7 +3,7 @@ import Security
 
 /// Claude Code's OAuth credentials, as Claude Code stores them.
 ///
-/// Read-only: Metrotoken never writes or refreshes these. Refreshing would rotate the refresh token
+/// Read-only: Leftoken never writes or refreshes these. Refreshing would rotate the refresh token
 /// and could sign Claude Code out.
 struct ClaudeCredentials: Sendable, Equatable {
     var accessToken: String

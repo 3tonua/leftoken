@@ -92,5 +92,5 @@ public struct URLSessionTransport: HTTPTransport {
 
 enum AppInfo {
     /// Honest User-Agent; we do not impersonate the tools we read from.
-    static let userAgent = "Metrotoken/0.1 (+https://github.com/3tonua/metrotoken)"
+    static let userAgent = "Leftoken/0.1 (+https://github.com/3tonua/leftoken)"
 }

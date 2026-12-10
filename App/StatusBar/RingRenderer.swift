@@ -1,5 +1,5 @@
 import AppKit
-import MetrotokenCore
+import LeftokenCore
 
 /// Draws the two-arc status ring with the provider glyph in the center.
 ///

@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import MetrotokenCore
+@testable import LeftokenCore
 
 private func fixture(_ name: String) throws -> Data {
     let url = try #require(Bundle.module.url(forResource: name, withExtension: "json", subdirectory: "Fixtures"))
@@ -131,7 +131,7 @@ private final class CredentialsSource: @unchecked Sendable {
         #expect(request.url == ClaudeProvider.usageURL)
         #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer secret")
         #expect(request.value(forHTTPHeaderField: "anthropic-beta") == "oauth-2025-04-20")
-        #expect(request.value(forHTTPHeaderField: "User-Agent")?.hasPrefix("Metrotoken/") == true)
+        #expect(request.value(forHTTPHeaderField: "User-Agent")?.hasPrefix("Leftoken/") == true)
     }
 
     @Test func expiredTokenIsNotSent() async {

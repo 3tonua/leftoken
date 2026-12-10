@@ -1,7 +1,7 @@
-# Metrotoken
+# Leftoken
 
-macOS menu bar app showing AI coding tool usage limits. SwiftUI, macOS 14+, no Dock icon (LSUIElement).
-Open source (MIT), portfolio project. Repo: github.com/3tonua/metrotoken
+macOS menu bar app showing AI coding tool usage limits. Named Metrotoken until v0.1.0 (renamed Dec 2026). SwiftUI, macOS 14+, no Dock icon (LSUIElement).
+Open source (MIT), portfolio project. Repo: github.com/3tonua/leftoken
 
 > Your AI coding limits in the menu bar: 5-hour and weekly quotas for up to three tools at once, with a pace indicator.
 
@@ -63,7 +63,7 @@ Before implementing any adapter, verify current endpoints/response format agains
 - Later: Gemini CLI (daily quota), Grok (weekly pool, no public API), Cursor / Copilot (monthly).
 
 ## Architecture
-- Swift Package `MetrotokenCore`:
+- Swift Package `LeftokenCore`:
   - Models: `UsageSnapshot` → windows (`kind`: fiveHour / weekly / daily, `remainingPercent`, `resetsAt`).
   - `protocol Provider { func fetch() async throws -> UsageSnapshot }`.
   - Adapters: Claude, Codex, Antigravity. Unit tests for response parsing (fixture JSON).
@@ -71,10 +71,10 @@ Before implementing any adapter, verify current endpoints/response format agains
 - Polling every 2–5 min + manual refresh; on error keep showing last data, dimmed.
 
 ## Repository layout & commands
-- `project.yml` — XcodeGen spec; `Metrotoken.xcodeproj` is generated and gitignored.
+- `project.yml` — XcodeGen spec; `Leftoken.xcodeproj` is generated and gitignored.
 - `App/` — app target: `StatusBar/` (StatusBarController, StatusItemController, RingRenderer, ProviderFactory),
   `Popover/`, `Settings/` (AppSettings in UserDefaults, SettingsView).
-- `Packages/MetrotokenCore/` — models, `Provider` protocol, adapters (`Providers/`), `RingLayout` (pure arc math), `UsageStore`.
+- `Packages/LeftokenCore/` — models, `Provider` protocol, adapters (`Providers/`), `RingLayout` (pure arc math), `UsageStore`.
 - Ring geometry/math lives in Core (`RingLayout`, tested); `RingRenderer` only draws it.
 - `Provider.fetch(_ trigger:)`: `.automatic` (polling) may be skipped by backoffs; `.user` (Refresh button) always tries.
 - Demo mode (`MockProvider` for every tool) is a setting, off by default.
@@ -98,9 +98,9 @@ scripts/release.sh [--no-upload]                    # version from project.yml; 
 scripts/bump-cask.sh [version]                      # after publishing: point 3tonua/homebrew-tap cask at the release zip
 scripts/make-demo-gif.sh                            # README media: docs/demo.gif + docs/styles.png (needs ffmpeg);
                                                     # Debug app `--render-demo <dir>` (App/Demo, offscreen, fake data)
-xcodebuild -project Metrotoken.xcodeproj -scheme Metrotoken build
-cd Packages/MetrotokenCore && swift test            # unit tests (Swift Testing), fixtures in Tests/…/Fixtures
-cd Packages/MetrotokenCore && swift run metrotoken-probe <claude|codex|antigravity> [--shape]  # live fetch; --shape masks
+xcodebuild -project Leftoken.xcodeproj -scheme Leftoken build
+cd Packages/LeftokenCore && swift test            # unit tests (Swift Testing), fixtures in Tests/…/Fixtures
+cd Packages/LeftokenCore && swift run leftoken-probe <claude|codex|antigravity> [--shape]  # live fetch; --shape masks
                                                     # strings except known labels; antigravity: [--gemini] [--status]
 ```
 

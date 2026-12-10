@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import MetrotokenCore
+@testable import LeftokenCore
 
 /// Succeeds or fails depending on a shared switch.
 private final class Switch: @unchecked Sendable {

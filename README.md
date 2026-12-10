@@ -1,8 +1,9 @@
-# Metrotoken
+# Leftoken
 
 Your AI coding limits in the menu bar: 5-hour and weekly quotas for up to three tools at once, with a pace indicator.
+The name says what it shows: how much of your tokens is **left**. (Formerly Metrotoken.)
 
-<p align="center"><img src="docs/demo.gif" width="660" alt="A working day in the menu bar: three Metrotoken rings drain and reset, with Claude's popover open"></p>
+<p align="center"><img src="docs/demo.gif" width="660" alt="A working day in the menu bar: three Leftoken rings drain and reset, with Claude's popover open"></p>
 
 > Work in progress. **Claude**, **Codex** and **Antigravity** work with real data.
 
@@ -18,14 +19,14 @@ Your AI coding limits in the menu bar: 5-hour and weekly quotas for up to three 
 With [Homebrew](https://brew.sh):
 
 ```bash
-brew install --cask 3tonua/tap/metrotoken
+brew install --cask 3tonua/tap/leftoken
 ```
 
-Or download `Metrotoken-<version>.dmg` from [Releases](https://github.com/3tonua/metrotoken/releases/latest),
-open it and drag Metrotoken to Applications. The app is signed and notarized by Apple.
+Or download `Leftoken-<version>.dmg` from [Releases](https://github.com/3tonua/leftoken/releases/latest),
+open it and drag Leftoken to Applications. The app is signed and notarized by Apple.
 Requires macOS 14 or later, Apple silicon or Intel.
 
-Metrotoken lives in the menu bar only (no Dock icon); turn on **Open at login** in its Settings to start it with your Mac. It reads the sign-ins already on that Mac, so sign in to
+Leftoken lives in the menu bar only (no Dock icon); turn on **Open at login** in its Settings to start it with your Mac. It reads the sign-ins already on that Mac, so sign in to
 Claude Code and Codex there, and keep Antigravity running to see its limits.
 
 ## How to read the icon
@@ -47,23 +48,23 @@ Claude Code and Codex there, and keep Antigravity running to see its limits.
 
 ## Privacy
 
-Metrotoken reads your existing sign-ins (for example, Claude Code's token in the Keychain or `~/.codex/auth.json`)
+Leftoken reads your existing sign-ins (for example, Claude Code's token in the Keychain or `~/.codex/auth.json`)
 **only on your Mac**, and sends them only to that tool's own usage endpoint. It never stores your tokens and never sends them anywhere else.
 It also never refreshes or changes them, so it cannot sign you out of your tools.
 
 Antigravity is read from the app's own local server on `127.0.0.1`, so it only updates while Antigravity is running.
-Metrotoken does not use Antigravity's Google sign-in.
+Leftoken does not use Antigravity's Google sign-in.
 
-The first time Metrotoken reads Claude Code's token, macOS asks for permission to access the "Claude Code-credentials" Keychain item.
-Choose **Always Allow**. If the token has expired, open Claude Code once and Metrotoken will pick up the fresh token.
+The first time Leftoken reads Claude Code's token, macOS asks for permission to access the "Claude Code-credentials" Keychain item.
+Choose **Always Allow**. If the token has expired, open Claude Code once and Leftoken will pick up the fresh token.
 
 ## Troubleshooting
 
 Click the icon: when something is wrong, the popover says what and how to fix it. A dimmed icon means the numbers
-are from the last successful update. Metrotoken keeps checking, so fresh numbers return on their own once the cause
+are from the last successful update. Leftoken keeps checking, so fresh numbers return on their own once the cause
 is fixed (or click Refresh).
 
-- **Sign-in expired (Claude).** Claude Code renews its sign-in only while you use it, and Metrotoken never renews it
+- **Sign-in expired (Claude).** Claude Code renews its sign-in only while you use it, and Leftoken never renews it
   for you. Run `claude` in Terminal and send any message, then click Refresh. Still failing? Run `/login` in Claude Code.
 - **Sign-in expired (Codex).** Same idea: open Codex and send any message. Still failing? Run `codex login`.
 - **Not signed in.** Sign in to the tool on this Mac (`claude`, or `codex login` with ChatGPT).
@@ -78,10 +79,10 @@ Requires Xcode 16+ and [XcodeGen](https://github.com/yonaskolb/XcodeGen).
 ```bash
 brew install xcodegen
 xcodegen generate
-open Metrotoken.xcodeproj
+open Leftoken.xcodeproj
 ```
 
-Unit tests: `cd Packages/MetrotokenCore && swift test`.
+Unit tests: `cd Packages/LeftokenCore && swift test`.
 
 Releases: `scripts/release.sh` builds a universal app signed with Developer ID, notarizes it, packages a DMG and a
 zip into `dist/` and drafts a GitHub release (one-time setup is described at the top of the script).

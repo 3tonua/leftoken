@@ -9,13 +9,14 @@
 #   - notarization credentials saved as a keychain profile:
 #       xcrun notarytool store-credentials metrotoken --key AuthKey_XXXX.p8 --key-id XXXX --issuer <issuer-id>
 #   - XcodeGen, and the GitHub CLI signed in (for the upload).
-# Outputs dist/Metrotoken-<version>.dmg and .zip; the GitHub release is created as a draft to publish by hand.
+# Outputs dist/Leftoken-<version>.dmg and .zip; the GitHub release is created as a draft to publish by hand.
 set -euo pipefail
 
-team_id="${METROTOKEN_TEAM_ID:-337NH89797}"
+team_id="${LEFTOKEN_TEAM_ID:-337NH89797}"
 identity="Developer ID Application"
-profile="${METROTOKEN_NOTARY_PROFILE:-metrotoken}"
-repo="3tonua/metrotoken"
+# The profile keeps the app's former name (Metrotoken); it is only a keychain label.
+profile="${LEFTOKEN_NOTARY_PROFILE:-metrotoken}"
+repo="3tonua/leftoken"
 upload=1
 [[ "${1:-}" == "--no-upload" ]] && upload=0
 
@@ -43,19 +44,19 @@ work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 dist="$root/dist"
 mkdir -p "$dist"
-app="$work/export/Metrotoken.app"
-dmg="$dist/Metrotoken-$version.dmg"
-zip="$dist/Metrotoken-$version.zip"
+app="$work/export/Leftoken.app"
+dmg="$dist/Leftoken-$version.dmg"
+zip="$dist/Leftoken-$version.zip"
 
-echo "==> Building Metrotoken $version ($build)"
+echo "==> Building Leftoken $version ($build)"
 xcodegen generate --quiet
-xcodebuild -project Metrotoken.xcodeproj -scheme Metrotoken -configuration Release \
-    -derivedDataPath "$work/build" -archivePath "$work/Metrotoken.xcarchive" -quiet \
+xcodebuild -project Leftoken.xcodeproj -scheme Leftoken -configuration Release \
+    -derivedDataPath "$work/build" -archivePath "$work/Leftoken.xcarchive" -quiet \
     archive \
     CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="$identity" DEVELOPMENT_TEAM="$team_id" \
     ENABLE_HARDENED_RUNTIME=YES OTHER_CODE_SIGN_FLAGS="--timestamp"
 mkdir -p "$work/export"
-ditto "$work/Metrotoken.xcarchive/Products/Applications/Metrotoken.app" "$app"
+ditto "$work/Leftoken.xcarchive/Products/Applications/Leftoken.app" "$app"
 
 codesign --verify --deep --strict "$app"
 # Capture first: `grep -q` closing the pipe early would trip pipefail.
@@ -64,10 +65,10 @@ signature="$(codesign -dv "$app" 2>&1)"
 
 echo "==> Packaging"
 mkdir "$work/dmg"
-ditto "$app" "$work/dmg/Metrotoken.app"
+ditto "$app" "$work/dmg/Leftoken.app"
 ln -s /Applications "$work/dmg/Applications"
 rm -f "$dmg" "$zip"
-hdiutil create -quiet -volname "Metrotoken" -srcfolder "$work/dmg" -fs HFS+ -format UDZO "$dmg"
+hdiutil create -quiet -volname "Leftoken" -srcfolder "$work/dmg" -fs HFS+ -format UDZO "$dmg"
 codesign --sign "$identity" --timestamp "$dmg"
 
 echo "==> Notarizing (a few minutes)"
@@ -84,7 +85,7 @@ spctl --assess --type open --context context:primary-signature "$dmg"
 if [[ $upload == 1 ]]; then
     echo "==> Drafting GitHub release $tag"
     gh release create "$tag" "$dmg" "$zip" --repo "$repo" --draft --target "$(git rev-parse HEAD)" \
-        --title "Metrotoken $version" --generate-notes
+        --title "Leftoken $version" --generate-notes
     echo "Draft created. Review and publish it on GitHub."
 fi
 echo "Done: $dmg"

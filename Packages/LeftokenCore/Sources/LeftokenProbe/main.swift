@@ -1,16 +1,16 @@
 import Foundation
-import MetrotokenCore
+import LeftokenCore
 
 // Usage:
-//   swift run metrotoken-probe claude          # fetch and print the parsed snapshot
-//   swift run metrotoken-probe claude --shape  # print the raw response structure with
+//   swift run leftoken-probe claude          # fetch and print the parsed snapshot
+//   swift run leftoken-probe claude --shape  # print the raw response structure with
 //                                              # numbers/dates kept and other strings masked
-//   swift run metrotoken-probe antigravity [--gemini] [--shape [--status]]
+//   swift run leftoken-probe antigravity [--gemini] [--shape [--status]]
 // Tokens are never printed.
 
 let args = CommandLine.arguments.dropFirst()
 guard let name = args.first, let id = ProviderID(rawValue: name) else {
-    print("usage: metrotoken-probe <\(ProviderID.allCases.map(\.rawValue).joined(separator: "|"))> [--shape]")
+    print("usage: leftoken-probe <\(ProviderID.allCases.map(\.rawValue).joined(separator: "|"))> [--shape]")
     exit(2)
 }
 

@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import MetrotokenCore
+@testable import LeftokenCore
 
 @Suite struct UsageStatusTests {
     @Test(arguments: [

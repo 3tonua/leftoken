@@ -93,6 +93,8 @@ Before implementing any adapter, verify current endpoints/response format agains
 ```bash
 xcodegen generate                                   # after adding/removing files or editing project.yml
 scripts/build-icons.sh                              # after changing Design/provider-icons
+scripts/make-demo-gif.sh                            # README media: docs/demo.gif + docs/styles.png (needs ffmpeg);
+                                                    # Debug app `--render-demo <dir>` (App/Demo, offscreen, fake data)
 xcodebuild -project Metrotoken.xcodeproj -scheme Metrotoken build
 cd Packages/MetrotokenCore && swift test            # unit tests (Swift Testing), fixtures in Tests/…/Fixtures
 cd Packages/MetrotokenCore && swift run metrotoken-probe <claude|codex|antigravity> [--shape]  # live fetch; --shape masks

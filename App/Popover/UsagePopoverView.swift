@@ -94,8 +94,8 @@ private struct WindowRow: View {
                 Text("\(Int(window.remainingPercent.rounded()))% left")
                     .font(.subheadline.monospacedDigit().weight(.semibold))
             }
-            ProgressView(value: window.remainingPercent, total: 100)
-                .tint(Color(nsColor: RingRenderer.color(for: window.status)))
+            UsageBar(fraction: window.remainingPercent / 100,
+                     color: Color(nsColor: RingRenderer.color(for: window.status)))
             HStack {
                 if let resetsAt = window.resetsAt {
                     Text("Resets in \(TimeRemainingFormatter.string(until: resetsAt, now: now))")
@@ -115,5 +115,24 @@ private struct WindowRow: View {
         let delta = Int((window.remainingPercent - expected).rounded())
         if delta == 0 { return "On pace" }
         return delta > 0 ? "\(delta)% under pace" : "\(-delta)% over pace"
+    }
+}
+
+/// Remaining quota as a status-colored capsule. Drawn with shapes rather than `ProgressView`, so the
+/// color does not fade when the popover is not the key window and the bar renders offscreen (README demo).
+private struct UsageBar: View {
+    let fraction: Double
+    let color: Color
+
+    var body: some View {
+        GeometryReader { proxy in
+            ZStack(alignment: .leading) {
+                Capsule().fill(.quaternary)
+                Capsule()
+                    .fill(color)
+                    .frame(width: max(proxy.size.width * min(max(fraction, 0), 1), fraction > 0.005 ? 6 : 0))
+            }
+        }
+        .frame(height: 6)
     }
 }

@@ -17,6 +17,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusBar: StatusBarController?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        #if DEBUG
+        if let directory = DemoRenderer.outputDirectory(from: CommandLine.arguments) {
+            Task {
+                await DemoRenderer.run(to: directory)
+                NSApp.terminate(nil)
+            }
+            return
+        }
+        #endif
         statusBar = StatusBarController(settings: .shared)
     }
 }

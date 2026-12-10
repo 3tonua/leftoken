@@ -24,11 +24,25 @@ struct UsagePopoverView: View {
                 } else if state.lastError == nil {
                     ProgressView().controlSize(.small).frame(maxWidth: .infinity)
                 }
+                if fixedNow == nil, let version = Updater.shared.availableVersion {
+                    updateBanner(version)
+                }
                 Divider()
                 footer(state, now: fixedNow ?? context.date)
             }
             .padding(14)
             .frame(width: 280)
+        }
+    }
+
+    private func updateBanner(_ version: String) -> some View {
+        HStack {
+            Label("Leftoken \(version) is available", systemImage: "arrow.down.circle")
+                .font(.callout)
+            Spacer()
+            Button("Update") { Updater.shared.update() }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.small)
         }
     }
 

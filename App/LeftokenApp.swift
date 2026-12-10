@@ -26,6 +26,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
         #endif
+        _ = Updater.shared // starts Sparkle's scheduled checks
         let settings = AppSettings.shared
         #if DEBUG
         if CommandLine.arguments.contains("--show-welcome") { settings.hasCompletedOnboarding = false }

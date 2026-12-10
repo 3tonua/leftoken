@@ -14,6 +14,10 @@ settings:
 packages:
   LeftokenCore:
     path: Packages/LeftokenCore
+  # In-app updates; release.sh signs the zip and writes appcast.xml.
+  Sparkle:
+    url: https://github.com/sparkle-project/Sparkle
+    from: "2.10.1"
 
 targets:
   Leftoken:
@@ -29,6 +33,7 @@ targets:
         buildPhase: resources
     dependencies:
       - package: LeftokenCore
+      - package: Sparkle
     info:
       path: App/Resources/Info.plist
       properties:
@@ -38,6 +43,13 @@ targets:
         CFBundleDisplayName: Leftoken
         LSApplicationCategoryType: public.app-category.developer-tools
         NSHumanReadableCopyright: "© 2026 Anton Ivanov. MIT License."
+        # Sparkle: the appcast is attached to every GitHub release; "latest" is the newest published one.
+        SUFeedURL: https://github.com/3tonua/leftoken/releases/latest/download/appcast.xml
+        # Public half of the EdDSA key in the release Mac's login Keychain (Sparkle generate_keys).
+        SUPublicEDKey: Yu4dUapUHB2niwIn2772k9hiJyB3JEX2+QSE1ysqWyI=
+        # Check daily and download quietly; the app shows "Update" itself (App/Updates/Updater.swift).
+        SUEnableAutomaticChecks: true
+        SUAutomaticallyUpdate: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.3tonua.leftoken

@@ -78,6 +78,12 @@ Before implementing any adapter, verify current endpoints/response format agains
 - Ring geometry/math lives in Core (`RingLayout`, tested); `RingRenderer` only draws it.
 - `Provider.fetch(_ trigger:)`: `.automatic` (polling) may be skipped by backoffs; `.user` (Refresh button) always tries.
 - Demo mode (`MockProvider` for every tool) is a setting, off by default.
+- Updates: Sparkle 2 (SPM) behind `App/Updates/Updater`, with no Sparkle windows for scheduled checks: daily quiet
+  check + silent download, then "X is available" + Update in the popover and Settings; Update runs Sparkle's
+  immediate-install handler (falls back to Sparkle's window if not downloaded yet). Feed: `appcast.xml` attached to
+  each GitHub release (`SUFeedURL` = releases/latest/download/appcast.xml), written and EdDSA-signed by
+  `release.sh`; private key in the login Keychain (back up with `generate_keys -x`), public key in project.yml.
+  Bump `CURRENT_PROJECT_VERSION` every release (Sparkle compares it). Debug builds don't check automatically.
 - Notifications (`App/Notifications/NotificationController`): low-limit alerts per window (thresholds 5/10/15/20%
   left, separate for short and weekly) decided by Core `LimitAlertTracker` (once per window, persisted in
   UserDefaults), plus optional reset reminders scheduled at `resetsAt` (`ResetReminder`). Only fresh, non-demo data
@@ -104,7 +110,8 @@ scripts/build-icons.sh                              # after changing Design/prov
 swift scripts/build-app-icon.swift                  # regenerates App/Resources/AppIcon.icon (Icon Composer
                                                     # layers; Xcode derives the .icns for macOS 14–15). Don't edit by hand
 scripts/release.sh [--no-upload]                    # version from project.yml; Developer ID (team 337NH89797), notarize
-                                                    # (keychain profile "metrotoken"), dist/*.dmg + .zip, draft GH release
+                                                    # (keychain profile "metrotoken"), dist/*.dmg + .zip + appcast.xml,
+                                                    # draft GH release
 scripts/bump-cask.sh [version]                      # after publishing: point 3tonua/homebrew-tap cask at the release zip
 scripts/make-demo-gif.sh                            # README media: docs/demo.gif + docs/styles.png (needs ffmpeg);
                                                     # Debug app `--render-demo <dir>` (App/Demo, offscreen, fake data)

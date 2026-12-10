@@ -26,5 +26,13 @@
 	<true/>
 	<key>NSHumanReadableCopyright</key>
 	<string>© 2026 Anton Ivanov. MIT License.</string>
+	<key>SUAutomaticallyUpdate</key>
+	<true/>
+	<key>SUEnableAutomaticChecks</key>
+	<true/>
+	<key>SUFeedURL</key>
+	<string>https://github.com/3tonua/leftoken/releases/latest/download/appcast.xml</string>
+	<key>SUPublicEDKey</key>
+	<string>Yu4dUapUHB2niwIn2772k9hiJyB3JEX2+QSE1ysqWyI=</string>
 </dict>
 </plist>

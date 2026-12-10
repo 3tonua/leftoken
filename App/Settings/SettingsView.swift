@@ -5,6 +5,7 @@ struct SettingsView: View {
     @Bindable var settings: AppSettings
     @State private var launchAtLogin = LaunchAtLogin()
     private let notifications = NotificationController.shared
+    @Bindable private var updater = Updater.shared
 
     var body: some View {
         // Two columns: one long form no longer fits a 14" screen.
@@ -42,6 +43,19 @@ struct SettingsView: View {
             ))
             LabeledContent("Welcome window") {
                 Button("Show Welcome…") { WelcomeWindowController.shared.show(settings: settings) }
+            }
+            Toggle("Check for updates automatically", isOn: $updater.automaticallyChecksForUpdates)
+            LabeledContent {
+                if updater.availableVersion != nil {
+                    Button("Update") { updater.update() }
+                        .buttonStyle(.borderedProminent)
+                } else {
+                    Button("Check Now") { updater.checkNow() }
+                        .disabled(updater.status == .checking)
+                }
+            } label: {
+                Text("Version \(Updater.currentVersion)")
+                Text(updateStatus)
             }
         } header: {
             Text("General")
@@ -154,6 +168,16 @@ struct SettingsView: View {
             Text("Leftoken reads your existing sign-ins locally and only sends them to each tool's own usage endpoint. Nothing is stored or sent anywhere else.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
+        }
+    }
+
+    private var updateStatus: String {
+        switch updater.status {
+        case .idle: "Updates come from GitHub releases."
+        case .checking: "Checking…"
+        case .upToDate: "Leftoken is up to date."
+        case .available(let version, _): "Leftoken \(version) is available."
+        case .failed(let message): message
         }
     }
 

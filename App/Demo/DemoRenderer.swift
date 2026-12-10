@@ -183,14 +183,23 @@ private final class DemoScene {
         popoverWindow.contentView = popover
     }
 
+    /// Midnight of the next Wednesday, in the current calendar.
+    static let wednesday: Date = {
+        let calendar = Calendar.current
+        return calendar.nextDate(after: .now, matching: DateComponents(weekday: 4), matchingPolicy: .nextTime)
+            ?? calendar.startOfDay(for: .now)
+    }()
+
     func hour(of frame: Int) -> Double {
         Self.startHour + (Self.endHour - Self.startHour) * Double(frame) / Double(Self.frameCount - 1)
     }
 
     func frame(_ index: Int) async -> NSBitmapImageRep {
         let hour = hour(of: index)
-        let realNow = Date.now
+        // A real Wednesday, so reset times ("14:00", "Sat 09:00") match the menu bar clock.
+        let realNow = Self.wednesday.addingTimeInterval(hour * 3600)
         let snapshots = tools.map { $0.snapshot(at: hour, realNow: realNow) }
+        popover.rootView = UsagePopoverView(id: .claude, store: store, settings: settings, fixedNow: realNow)
 
         // Feed the popover through the real store.
         store.setProviders([FixedProvider(snapshot: snapshots[0])])

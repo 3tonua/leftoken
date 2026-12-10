@@ -63,3 +63,22 @@ import Testing
         #expect(TimeRemainingFormatter.string(until: now + interval, now: now) == expected)
     }
 }
+
+@Suite struct ResetTimeFormatterTests {
+    var calendar: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        return calendar
+    }
+    let locale = Locale(identifier: "en_GB")
+    // Wednesday 2027-01-13 09:00 UTC.
+    let now = Date(timeIntervalSince1970: 1_799_830_800)
+
+    @Test func todayShowsTimeOnly() {
+        #expect(ResetTimeFormatter.string(now + 5 * 3600, now: now, calendar: calendar, locale: locale) == "14:00")
+    }
+
+    @Test func laterDayShowsWeekday() {
+        #expect(ResetTimeFormatter.string(now + 3 * 86_400, now: now, calendar: calendar, locale: locale) == "Sat 09:00")
+    }
+}

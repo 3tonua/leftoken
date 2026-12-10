@@ -14,3 +14,17 @@ public enum TimeRemainingFormatter {
         return "\(mins)m"
     }
 }
+
+/// Clock time of a reset: "14:00" today, "Sat 09:00" on another day (12/24-hour per the locale).
+public enum ResetTimeFormatter {
+    public static func string(
+        _ date: Date, now: Date = .now, calendar: Calendar = .current, locale: Locale = .current
+    ) -> String {
+        var style = Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone)
+            .hour().minute()
+        if !calendar.isDate(date, inSameDayAs: now) {
+            style = style.weekday(.abbreviated)
+        }
+        return date.formatted(style)
+    }
+}

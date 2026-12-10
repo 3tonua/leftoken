@@ -5,6 +5,8 @@ struct UsagePopoverView: View {
     let id: ProviderID
     let store: UsageStore
     let settings: AppSettings
+    /// Pins the clock (README demo); `nil` means the real time.
+    var fixedNow: Date?
 
     var body: some View {
         let state = store.state(for: id)
@@ -13,7 +15,7 @@ struct UsagePopoverView: View {
                 header(state)
                 if let snapshot = state.snapshot {
                     ForEach(snapshot.windows, id: \.kind) { window in
-                        WindowRow(window: window, now: context.date)
+                        WindowRow(window: window, now: fixedNow ?? context.date)
                     }
                 } else if state.lastError == nil {
                     ProgressView().controlSize(.small).frame(maxWidth: .infinity)
@@ -25,7 +27,7 @@ struct UsagePopoverView: View {
                         .foregroundStyle(.secondary)
                 }
                 Divider()
-                footer(state, now: context.date)
+                footer(state, now: fixedNow ?? context.date)
             }
             .padding(14)
             .frame(width: 280)
@@ -51,10 +53,16 @@ struct UsagePopoverView: View {
         }
     }
 
+    private static let relative: RelativeDateTimeFormatter = {
+        let formatter = RelativeDateTimeFormatter()
+        formatter.dateTimeStyle = .named
+        return formatter
+    }()
+
     private func footer(_ state: UsageStore.ProviderState, now: Date) -> some View {
         HStack {
             if let updated = state.snapshot?.fetchedAt {
-                Text("Updated \(updated, format: .relative(presentation: .named))")
+                Text("Updated \(Self.relative.localizedString(for: updated, relativeTo: now))")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -98,7 +106,7 @@ private struct WindowRow: View {
                      color: Color(nsColor: RingRenderer.color(for: window.status)))
             HStack {
                 if let resetsAt = window.resetsAt {
-                    Text("Resets in \(TimeRemainingFormatter.string(until: resetsAt, now: now))")
+                    Text("Resets in \(TimeRemainingFormatter.string(until: resetsAt, now: now)) · \(ResetTimeFormatter.string(resetsAt, now: now))")
                 }
                 Spacer()
                 if let expected = window.expectedRemainingPercent(now: now), window.kind == .weekly {

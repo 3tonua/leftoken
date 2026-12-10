@@ -101,7 +101,10 @@ final class StatusItemController: NSObject {
         guard let snapshot = state.snapshot else {
             return "\(id.displayName): \(state.lastError ?? "loading…")"
         }
-        let parts = snapshot.windows.map { "\($0.kind.displayName) \(Int($0.remainingPercent.rounded()))% left" }
-        return "\(id.displayName) — " + parts.joined(separator: ", ")
+        let parts = snapshot.windows.map { window in
+            let reset = window.resetsAt.map { ", resets \(ResetTimeFormatter.string($0, now: now))" } ?? ""
+            return "\(window.kind.displayName) \(Int(window.remainingPercent.rounded()))% left\(reset)"
+        }
+        return "\(id.displayName) — " + parts.joined(separator: "; ")
     }
 }

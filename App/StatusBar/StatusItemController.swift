@@ -35,6 +35,8 @@ final class StatusItemController: NSObject {
         state: UsageStore.ProviderState,
         showNumber: Bool,
         showPercentSign: Bool,
+        numberWindow: NumberWindowChoice,
+        weeklySwitch: Int?,
         logo: ProviderLogo,
         iconStyle: IconStyle,
         ringStyle: RingStyle,
@@ -46,7 +48,8 @@ final class StatusItemController: NSObject {
         if showNumber {
             button.image = RingRenderer.glyphImage(provider: id, logo: logo, iconStyle: iconStyle, dimmed: dimmed)
             button.attributedTitle = Self.numberTitle(
-                snapshot: state.snapshot?.current(now: now), showPercentSign: showPercentSign,
+                window: state.snapshot?.current(now: now).numberWindow(numberWindow, switchToWeeklyAt: weeklySwitch),
+                showPercentSign: showPercentSign,
                 iconStyle: iconStyle, ringStyle: ringStyle, dimmed: dimmed
             )
             button.imagePosition = .imageLeft
@@ -66,11 +69,10 @@ final class StatusItemController: NSObject {
         button.toolTip = tooltip(for: state, now: now)
     }
 
-    /// Number mode title: the 5-hour remaining % (weekly-only tools: their only window).
+    /// Number mode title: the remaining % of the chosen window (`UsageSnapshot.numberWindow`).
     static func numberTitle(
-        snapshot: UsageSnapshot?, showPercentSign: Bool, iconStyle: IconStyle, ringStyle: RingStyle, dimmed: Bool
+        window: UsageWindow?, showPercentSign: Bool, iconStyle: IconStyle, ringStyle: RingStyle, dimmed: Bool
     ) -> NSAttributedString {
-        let window = snapshot?.shortWindow ?? snapshot?.windows.first
         let text = window.map { "\(Int($0.remainingPercent.rounded()))" + (showPercentSign ? "%" : "") } ?? "–"
         // Without the ring, the number carries the status color (unless the ring style is monochrome).
         var color: NSColor = (ringStyle == .status ? window.map { RingRenderer.color(for: $0.status) } : nil)

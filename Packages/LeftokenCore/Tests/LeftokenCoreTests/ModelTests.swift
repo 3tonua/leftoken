@@ -135,3 +135,32 @@ import Testing
         #expect(UsageWindow(kind: .fiveHour, remainingPercent: 50, resetsAt: now - 1).projection(now: now) == nil)
     }
 }
+
+@Suite struct NumberWindowTests {
+    func snapshot(short: Double?, weekly: Double?) -> UsageSnapshot {
+        var windows: [UsageWindow] = []
+        if let short { windows.append(UsageWindow(kind: .fiveHour, remainingPercent: short, resetsAt: nil)) }
+        if let weekly { windows.append(UsageWindow(kind: .weekly, remainingPercent: weekly, resetsAt: nil)) }
+        return UsageSnapshot(provider: .claude, windows: windows)
+    }
+
+    @Test func showsTheChosenWindow() {
+        let both = snapshot(short: 80, weekly: 40)
+        #expect(both.numberWindow(.short)?.kind == .fiveHour)
+        #expect(both.numberWindow(.weekly)?.kind == .weekly)
+    }
+
+    @Test func fallsBackToTheWindowTheToolHas() {
+        #expect(snapshot(short: nil, weekly: 40).numberWindow(.short)?.kind == .weekly)
+        #expect(snapshot(short: 80, weekly: nil).numberWindow(.weekly)?.kind == .fiveHour)
+        #expect(snapshot(short: nil, weekly: nil).numberWindow(.short) == nil)
+    }
+
+    @Test func switchesToWeeklyAtTheThreshold() {
+        #expect(snapshot(short: 100, weekly: 10).numberWindow(.short, switchToWeeklyAt: 10)?.kind == .weekly)
+        #expect(snapshot(short: 100, weekly: 11).numberWindow(.short, switchToWeeklyAt: 10)?.kind == .fiveHour)
+        #expect(snapshot(short: 100, weekly: 3).numberWindow(.short, switchToWeeklyAt: nil)?.kind == .fiveHour)
+        // The 5-hour window is even lower: it is the tighter limit, so it stays.
+        #expect(snapshot(short: 2, weekly: 8).numberWindow(.short, switchToWeeklyAt: 10)?.kind == .fiveHour)
+    }
+}

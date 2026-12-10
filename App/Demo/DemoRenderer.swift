@@ -389,7 +389,7 @@ private enum StyleSheet {
                 else { continue }
                 DemoRenderer.drawIcon(glyph, x: x, barHeight: rect.height)
                 x += glyph.size.width + 3
-                let title = StatusItemController.numberTitle(snapshot: snapshot, showPercentSign: true,
+                let title = StatusItemController.numberTitle(window: snapshot.numberWindow(.short), showPercentSign: true,
                                                              iconStyle: row.iconStyle, ringStyle: row.ringStyle, dimmed: false)
                 title.draw(at: NSPoint(x: x, y: (rect.height - title.size().height) / 2))
                 x += title.size().width + 12

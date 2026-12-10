@@ -1,5 +1,21 @@
 import Foundation
 
+/// Which limit number mode shows.
+public enum NumberWindowChoice: String, CaseIterable, Identifiable, Sendable {
+    /// The 5-hour (or daily) window.
+    case short
+    case weekly
+
+    public var id: Self { self }
+
+    public var displayName: String {
+        switch self {
+        case .short: "5-hour limit"
+        case .weekly: "Weekly limit"
+        }
+    }
+}
+
 /// Everything a provider reported in one fetch.
 public struct UsageSnapshot: Equatable, Sendable {
     public var provider: ProviderID
@@ -25,6 +41,24 @@ public struct UsageSnapshot: Equatable, Sendable {
     }
 
     public var weeklyWindow: UsageWindow? { window(.weekly) }
+
+    /// The window number mode shows. `.short` (the 5-hour or daily window) switches to the weekly window once
+    /// that is at or below `switchToWeeklyAt` % left, unless the short one is even lower. Tools without the
+    /// chosen kind show the window they have.
+    public func numberWindow(_ choice: NumberWindowChoice, switchToWeeklyAt threshold: Int? = nil) -> UsageWindow? {
+        let short = shortWindow, weekly = weeklyWindow
+        switch choice {
+        case .weekly:
+            return weekly ?? short
+        case .short:
+            guard let short else { return weekly }
+            if let weekly, let threshold, weekly.remainingPercent <= Double(threshold),
+               weekly.remainingPercent < short.remainingPercent {
+                return weekly
+            }
+            return short
+        }
+    }
 
     /// The snapshot with windows whose reset time has passed shown as full (see `UsageWindow.current`).
     public func current(now: Date = .now) -> UsageSnapshot {

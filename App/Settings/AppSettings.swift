@@ -20,6 +20,14 @@ final class AppSettings {
     var showFiveHourNumber: Bool {
         didSet { defaults.set(showFiveHourNumber, forKey: Keys.showFiveHourNumber) }
     }
+    /// Which limit the number shows.
+    var numberWindow: NumberWindowChoice {
+        didSet { defaults.set(numberWindow.rawValue, forKey: Keys.numberWindow) }
+    }
+    /// With the 5-hour number: show the weekly one instead at this % left or below; nil = never.
+    var numberWeeklySwitch: Int? {
+        didSet { defaults.set(numberWeeklySwitch ?? 0, forKey: Keys.numberWeeklySwitch) }
+    }
     /// "74%" vs "74" in number mode.
     var showPercentSign: Bool {
         didSet { defaults.set(showPercentSign, forKey: Keys.showPercentSign) }
@@ -78,6 +86,8 @@ final class AppSettings {
         enabledProviders = stored ?? ProviderID.allCases
         showFiveHourNumber = defaults.object(forKey: Keys.showFiveHourNumber) as? Bool ?? false
         showPercentSign = defaults.object(forKey: Keys.showPercentSign) as? Bool ?? true
+        numberWindow = defaults.string(forKey: Keys.numberWindow).flatMap(NumberWindowChoice.init) ?? .short
+        numberWeeklySwitch = Self.alertThreshold(defaults.integer(forKey: Keys.numberWeeklySwitch))
         let minutes = defaults.integer(forKey: Keys.pollMinutes)
         pollMinutes = Self.pollIntervalChoices.contains(minutes) ? minutes : 3
         antigravityPool = defaults.string(forKey: Keys.antigravityPool).flatMap(AntigravityPool.init(rawValue:)) ?? .gemini
@@ -123,6 +133,8 @@ final class AppSettings {
         static let enabledProviders = "enabledProviders"
         static let showFiveHourNumber = "showFiveHourNumber"
         static let showPercentSign = "showPercentSign"
+        static let numberWindow = "numberWindow"
+        static let numberWeeklySwitch = "numberWeeklySwitch"
         static let pollMinutes = "pollMinutes"
         static let antigravityPool = "antigravityPool"
         static let useDemoData = "useDemoData"

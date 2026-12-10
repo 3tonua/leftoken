@@ -121,8 +121,11 @@ final class StatusBarController {
         let iconStyle = settings.iconStyle
         let ringStyle = settings.ringStyle
         let showPercentSign = settings.showPercentSign
+        let numberWindow = settings.numberWindow
+        let weeklySwitch = settings.numberWeeklySwitch
         for (id, item) in items {
-            item.update(state: store.state(for: id), showNumber: showNumber, showPercentSign: showPercentSign, logo: settings.logo(for: id),
+            item.update(state: store.state(for: id), showNumber: showNumber, showPercentSign: showPercentSign,
+                        numberWindow: numberWindow, weeklySwitch: weeklySwitch, logo: settings.logo(for: id),
                         iconStyle: iconStyle, ringStyle: ringStyle)
         }
     }

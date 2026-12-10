@@ -49,8 +49,9 @@ and keep Antigravity running to see its limits. To see the welcome window again,
 
 - Each tool can show one of two logos: Claude Code or Claude, Codex or OpenAI, Antigravity or Gemini.
 - The tool logo in the center can be monochrome (following the menu bar, or forced dark or light) or in color. Set this in Settings.
-- Prefer numbers? Turn on **Show 5-hour remaining as a number**: the icon becomes the logo plus the 5-hour % left
-  (colored by status), with or without the % sign.
+- Prefer numbers? Turn on **Show remaining as a number**: the icon becomes the logo plus the % left (colored by
+  status), with or without the % sign. Pick whether it shows the 5-hour or the weekly limit; with the 5-hour one,
+  **Switch to weekly** can show the weekly limit instead once it drops to 5–20% left.
 - Prefer a quieter look? Set **Ring colors** to Monochrome: the arcs take the logo's color (for example, white),
   and the fill alone shows what is left.
 

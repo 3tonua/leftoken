@@ -22,8 +22,10 @@ Open source (MIT), portfolio project. Repo: github.com/3tonua/leftoken
 - White dot on bottom arc = expected remaining by elapsed time of the week (pace). Fill left of dot = burning faster than schedule.
   Computed from the weekly window's reset time; no history needed.
 - Provider glyph in the center is monochrome (template image); only status uses color.
-- Optional number mode (user-approved Dec 2026): no ring, just the glyph + 5h remaining number (weekly-only tools:
-  their only window), `%` sign optional. The number takes the status color (or the icon color with monochrome
+- Optional number mode (user-approved Dec 2026): no ring, just the glyph + remaining number, `%` sign optional.
+  Setting picks the 5h or weekly window; with 5h, an optional "switch to weekly" threshold (5–20% left) shows the
+  weekly number instead once it is that low and below the 5h one (`UsageSnapshot.numberWindow`). Tools lacking the
+  chosen window show the one they have. The number takes the status color (or the icon color with monochrome
   "ring colors"). A weekly bar under the number was rejected: its width would vary with the digits.
 - Click → SwiftUI popover with exact % and time until reset.
 - Provider with a single window (weekly-only or daily-only) → one continuous arc.

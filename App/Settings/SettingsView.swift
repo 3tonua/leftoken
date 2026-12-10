@@ -156,7 +156,17 @@ struct SettingsView: View {
             Picker("Tool icon", selection: $settings.iconStyle) {
                 ForEach(IconStyle.allCases) { Text($0.displayName).tag($0) }
             }
-            Toggle("Show 5-hour remaining as a number instead of the ring", isOn: $settings.showFiveHourNumber)
+            Toggle("Show remaining as a number instead of the ring", isOn: $settings.showFiveHourNumber)
+            Picker("Number shows", selection: $settings.numberWindow) {
+                ForEach(NumberWindowChoice.allCases) { Text($0.displayName).tag($0) }
+            }
+            .disabled(!settings.showFiveHourNumber)
+            Picker("Switch to weekly", selection: $settings.numberWeeklySwitch) {
+                Text("Never").tag(Int?.none)
+                ForEach(AppSettings.alertThresholdChoices, id: \.self) { Text("At \($0)% left").tag(Int?.some($0)) }
+            }
+            .disabled(!settings.showFiveHourNumber || settings.numberWindow != .short)
+            .help("Show the weekly limit instead of the 5-hour one once the weekly one is this low.")
             Toggle("Show % sign", isOn: $settings.showPercentSign)
                 .disabled(!settings.showFiveHourNumber)
             Picker(settings.showFiveHourNumber ? "Number colors" : "Ring colors", selection: $settings.ringStyle) {

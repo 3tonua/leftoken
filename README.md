@@ -98,7 +98,7 @@ is fixed (or click Refresh).
 
 ## Uninstall
 
-With Homebrew, `brew uninstall --zap leftoken` quits the app, removes it and deletes its settings.
+With Homebrew, `brew uninstall --zap leftoken` quits the app, removes it and deletes its settings and caches.
 
 By hand: quit Leftoken (the power button in the popover), move it from Applications to the Trash, and delete its
 settings and caches: `~/Library/Preferences/com.3tonua.leftoken.plist`, `~/Library/Caches/com.3tonua.leftoken`,

@@ -89,4 +89,13 @@ import Testing
         #expect(ResetReminder.date(for: snapshot(weekly: 50), now: now) == nil) // no short window
         #expect(ResetReminder.title(snapshot(short: 70)) == "Claude: 5-hour limit has reset")
     }
+
+    @Test func weeklyResetReminder() {
+        #expect(ResetReminder.date(for: snapshot(weekly: 50), short: false, now: now) != nil)
+        #expect(ResetReminder.date(for: snapshot(weekly: 100), short: false, now: now) == nil) // unused window
+        #expect(ResetReminder.date(for: snapshot(short: 70), short: false, now: now) == nil) // no weekly window
+        #expect(ResetReminder.title(snapshot(weekly: 50), short: false) == "Claude: weekly limit has reset")
+        #expect(ResetReminder.identifier(.claude) == "reset.claude")
+        #expect(ResetReminder.identifier(.claude, short: false) == "reset.claude.weekly")
+    }
 }

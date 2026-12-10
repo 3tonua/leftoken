@@ -65,6 +65,11 @@ final class AppSettings {
     var notifyOnShortReset: Bool {
         didSet { defaults.set(notifyOnShortReset, forKey: Keys.notifyOnShortReset) }
     }
+    var notifyOnWeeklyReset: Bool {
+        didSet { defaults.set(notifyOnWeeklyReset, forKey: Keys.notifyOnWeeklyReset) }
+    }
+    /// Any notification is on (permission is needed).
+    var wantsNotifications: Bool { alertRules.isEnabled || notifyOnShortReset || notifyOnWeeklyReset }
 
     var alertRules: LimitAlertRules {
         LimitAlertRules(shortThreshold: shortAlertThreshold, weeklyThreshold: weeklyAlertThreshold)
@@ -107,6 +112,7 @@ final class AppSettings {
         shortAlertThreshold = Self.alertThreshold(defaults.integer(forKey: Keys.shortAlertThreshold))
         weeklyAlertThreshold = Self.alertThreshold(defaults.integer(forKey: Keys.weeklyAlertThreshold))
         notifyOnShortReset = defaults.bool(forKey: Keys.notifyOnShortReset)
+        notifyOnWeeklyReset = defaults.bool(forKey: Keys.notifyOnWeeklyReset)
     }
 
     private static func alertThreshold(_ stored: Int) -> Int? {
@@ -145,6 +151,7 @@ final class AppSettings {
         static let shortAlertThreshold = "shortAlertThreshold"
         static let weeklyAlertThreshold = "weeklyAlertThreshold"
         static let notifyOnShortReset = "notifyOnShortReset"
+        static let notifyOnWeeklyReset = "notifyOnWeeklyReset"
     }
 }
 

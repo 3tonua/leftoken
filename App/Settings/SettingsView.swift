@@ -183,11 +183,11 @@ struct SettingsView: View {
             alertPicker("5-hour limit", selection: $settings.shortAlertThreshold)
             alertPicker("Weekly limit", selection: $settings.weeklyAlertThreshold)
             Toggle("When the 5-hour limit resets", isOn: $settings.notifyOnShortReset)
+            Toggle("When the weekly limit resets", isOn: $settings.notifyOnWeeklyReset)
         } header: {
             Text("Notifications")
         } footer: {
-            if notifications.authorization == .denied,
-               settings.alertRules.isEnabled || settings.notifyOnShortReset {
+            if notifications.authorization == .denied, settings.wantsNotifications {
                 HStack {
                     Text("Notifications are off for Leftoken.")
                     Button("Open Notification Settings…") { notifications.openSystemSettings() }
@@ -200,6 +200,7 @@ struct SettingsView: View {
         .onAppear { notifications.refreshAuthorization() }
         .onChange(of: settings.alertRules) { if settings.alertRules.isEnabled { notifications.requestAuthorizationIfNeeded() } }
         .onChange(of: settings.notifyOnShortReset) { if settings.notifyOnShortReset { notifications.requestAuthorizationIfNeeded() } }
+        .onChange(of: settings.notifyOnWeeklyReset) { if settings.notifyOnWeeklyReset { notifications.requestAuthorizationIfNeeded() } }
     }
 
     private var privacy: some View {

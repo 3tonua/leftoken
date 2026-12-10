@@ -66,7 +66,7 @@ come from this repository's GitHub releases. (Leftoken 0.2.0 and earlier have no
 
 In Settings → Notifications, pick when to be warned: when 5, 10, 15 or 20% of the **5-hour** limit is left, and
 separately for the **weekly** limit. Each alert comes once per window and again only after the window resets.
-You can also be notified when a used 5-hour window resets. Click a notification to open that tool's details.
+You can also be notified when a used 5-hour or weekly window resets (separate switches). Click a notification to open that tool's details.
 macOS asks for permission the first time you turn one on.
 
 ## Privacy

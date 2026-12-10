@@ -92,8 +92,8 @@ Before implementing any adapter, verify current endpoints/response format agains
   Bump `CURRENT_PROJECT_VERSION` every release (Sparkle compares it). Debug builds don't check automatically.
 - Notifications (`App/Notifications/NotificationController`): low-limit alerts per window (thresholds 5/10/15/20%
   left, separate for short and weekly) decided by Core `LimitAlertTracker` (once per window, persisted in
-  UserDefaults), plus optional reset reminders scheduled at `resetsAt` (`ResetReminder`). Only fresh, non-demo data
-  notifies; permission is requested when a setting is turned on. Debug: `--test-notification` posts a sample.
+  UserDefaults), plus optional reset reminders scheduled at `resetsAt` (`ResetReminder`; 5h and weekly, separate toggles, kept
+  from the last known data even when stale). Low-limit alerts: only fresh data. Demo data never notifies; permission is requested when a setting is turned on. Debug: `--test-notification` posts a sample.
 - First launch: `App/Onboarding/` welcome window (tool detection via Core `ProviderDetection`, which never reads a
   token: Keychain check is attributes-only, so no prompt). Status items and polling start only after it closes, so
   the Keychain prompt follows its explanation. `hasCompletedOnboarding` defaults to true for users with existing

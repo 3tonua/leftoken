@@ -81,18 +81,26 @@ public struct LimitAlertTracker: Codable, Equatable, Sendable {
 
 /// "Claude's 5-hour limit has reset": scheduled for the short window's reset time while some of it is used.
 public enum ResetReminder {
-    public static func identifier(_ provider: ProviderID) -> String { "reset.\(provider.rawValue)" }
+    /// The short window keeps the original identifier, so reminders scheduled by older versions are replaced.
+    public static func identifier(_ provider: ProviderID, short: Bool = true) -> String {
+        short ? "reset.\(provider.rawValue)" : "reset.\(provider.rawValue).weekly"
+    }
 
-    /// When to notify, or `nil` when there is nothing to wait for (window unused, or no reset time).
-    public static func date(for snapshot: UsageSnapshot, now: Date = .now) -> Date? {
-        guard let window = snapshot.shortWindow, window.remainingPercent < 100,
+    /// The 5-hour (or daily) window, or the weekly one.
+    public static func window(in snapshot: UsageSnapshot, short: Bool = true) -> UsageWindow? {
+        short ? snapshot.shortWindow : snapshot.weeklyWindow
+    }
+
+    /// When to notify, or `nil` when there is nothing to wait for (window missing or unused, or no reset time).
+    public static func date(for snapshot: UsageSnapshot, short: Bool = true, now: Date = .now) -> Date? {
+        guard let window = window(in: snapshot, short: short), window.remainingPercent < 100,
               let resetsAt = window.resetsAt, resetsAt > now
         else { return nil }
         return resetsAt
     }
 
-    public static func title(_ snapshot: UsageSnapshot) -> String {
-        let kind = snapshot.shortWindow?.kind ?? .fiveHour
+    public static func title(_ snapshot: UsageSnapshot, short: Bool = true) -> String {
+        let kind = window(in: snapshot, short: short)?.kind ?? (short ? .fiveHour : .weekly)
         return "\(snapshot.provider.displayName): \(kind.displayName.lowercased()) limit has reset"
     }
 

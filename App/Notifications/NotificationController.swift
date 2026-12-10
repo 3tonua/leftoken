@@ -22,7 +22,8 @@ final class NotificationController: NSObject {
     /// Last snapshot handled per tool, so polling's other state changes don't redo the work.
     @ObservationIgnored private var handled: [ProviderID: UsageSnapshot] = [:]
     @ObservationIgnored private var handledRules: LimitAlertRules?
-    @ObservationIgnored private var scheduledResets: [ProviderID: Date] = [:]
+    /// Pending reset reminders by notification identifier.
+    @ObservationIgnored private var scheduledResets: [String: Date] = [:]
 
     private static let trackerKey = "limitAlertTracker"
     nonisolated private static let providerKey = "provider"
@@ -41,7 +42,7 @@ final class NotificationController: NSObject {
         self.settings = settings
         self.openPopover = openPopover
         handled = [:]
-        if settings.alertRules.isEnabled || settings.notifyOnShortReset { requestAuthorizationIfNeeded() }
+        if settings.wantsNotifications { requestAuthorizationIfNeeded() }
         observe()
         #if DEBUG
         if CommandLine.arguments.contains("--test-notification") { postTestNotification() }
@@ -100,15 +101,20 @@ final class NotificationController: NSObject {
         guard let store else { return }
         // Read every input inside the tracking scope so settings changes re-run this too.
         let rules = settings.alertRules
-        let notifyOnReset = settings.notifyOnShortReset
+        let notifyOnReset = [true: settings.notifyOnShortReset, false: settings.notifyOnWeeklyReset]
         let demo = settings.useDemoData
         let ids = Set(store.providers.map(\.id))
 
         var snapshots: [ProviderID: UsageSnapshot] = [:]
+        // Reset times stay valid when a later fetch fails (Antigravity closed, offline), so a pending reset
+        // reminder is kept; low-limit alerts use fresh numbers only.
+        var lastKnown: [ProviderID: UsageSnapshot] = [:]
         for id in ids {
             let state = store.state(for: id)
-            // Only fresh data: dimmed (stale) numbers and demo data never notify.
-            if let snapshot = state.snapshot, !state.isStale, !demo { snapshots[id] = snapshot }
+            // Demo data never notifies.
+            guard let snapshot = state.snapshot, !demo else { continue }
+            lastKnown[id] = snapshot
+            if !state.isStale { snapshots[id] = snapshot }
         }
 
         tracker.keep(only: ids)
@@ -121,16 +127,20 @@ final class NotificationController: NSObject {
         handled = snapshots
         saveTracker()
 
-        // Reset reminders: one pending notification per tool, moved when the reset time changes.
+        // Reset reminders: one pending notification per tool and window (short, weekly), moved when the
+        // reset time changes.
         for id in ProviderID.allCases {
-            let date = notifyOnReset ? snapshots[id].flatMap { ResetReminder.date(for: $0) } : nil
-            guard scheduledResets[id] != date else { continue }
-            scheduledResets[id] = date
-            let identifier = ResetReminder.identifier(id)
-            center.removePendingNotificationRequests(withIdentifiers: [identifier])
-            if let date, let snapshot = snapshots[id] {
-                schedule(identifier: identifier, provider: id, title: ResetReminder.title(snapshot),
-                         body: ResetReminder.body, at: date)
+            for short in [true, false] {
+                let date = notifyOnReset[short] == true
+                    ? lastKnown[id].flatMap { ResetReminder.date(for: $0, short: short) } : nil
+                let identifier = ResetReminder.identifier(id, short: short)
+                guard scheduledResets[identifier] != date else { continue }
+                scheduledResets[identifier] = date
+                center.removePendingNotificationRequests(withIdentifiers: [identifier])
+                if let date, let snapshot = lastKnown[id] {
+                    schedule(identifier: identifier, provider: id, title: ResetReminder.title(snapshot, short: short),
+                             body: ResetReminder.body, at: date)
+                }
             }
         }
     }

@@ -15,6 +15,7 @@ set -euo pipefail
 team_id="${METROTOKEN_TEAM_ID:-337NH89797}"
 identity="Developer ID Application"
 profile="${METROTOKEN_NOTARY_PROFILE:-metrotoken}"
+repo="3tonua/metrotoken"
 upload=1
 [[ "${1:-}" == "--no-upload" ]] && upload=0
 
@@ -27,8 +28,12 @@ tag="v$version"
 [[ -n "$version" && -n "$build" ]] || { echo "Version not found in project.yml" >&2; exit 1; }
 
 if [[ $upload == 1 ]]; then
+    # gh may have several accounts signed in; use the repo owner's without switching the active one.
+    if [[ -z "${GH_TOKEN:-}" ]] && token="$(gh auth token -u "${repo%%/*}" 2>/dev/null)"; then
+        export GH_TOKEN="$token"
+    fi
     [[ -z "$(git status --porcelain --untracked-files=no)" ]] || { echo "Commit your changes first." >&2; exit 1; }
-    if git rev-parse -q --verify "refs/tags/$tag" >/dev/null || gh release view "$tag" >/dev/null 2>&1; then
+    if git rev-parse -q --verify "refs/tags/$tag" >/dev/null || gh release view "$tag" --repo "$repo" >/dev/null 2>&1; then
         echo "$tag already exists; bump MARKETING_VERSION in project.yml." >&2
         exit 1
     fi
@@ -78,7 +83,7 @@ spctl --assess --type open --context context:primary-signature "$dmg"
 
 if [[ $upload == 1 ]]; then
     echo "==> Drafting GitHub release $tag"
-    gh release create "$tag" "$dmg" "$zip" --draft --target "$(git rev-parse HEAD)" \
+    gh release create "$tag" "$dmg" "$zip" --repo "$repo" --draft --target "$(git rev-parse HEAD)" \
         --title "Metrotoken $version" --generate-notes
     echo "Draft created. Review and publish it on GitHub."
 fi

@@ -8,7 +8,7 @@ import Observation
 final class AppSettings {
     static let shared = AppSettings()
     static let maxProviders = 3
-    static let pollIntervalChoices = [2, 3, 5]
+    static let pollIntervalChoices = [1, 2, 3, 5]
     /// Percent left at which to notify; 0 = off.
     static let alertThresholdChoices = [5, 10, 15, 20]
 
@@ -40,7 +40,7 @@ final class AppSettings {
     var ringStyle: RingStyle {
         didSet { defaults.set(ringStyle.rawValue, forKey: Keys.ringStyle) }
     }
-    /// Show mock data for every tool instead of calling providers (UI work, screenshots).
+    /// Show mock data for every tool instead of calling providers (UI work). Debug builds only.
     var useDemoData: Bool {
         didSet { defaults.set(useDemoData, forKey: Keys.useDemoData) }
     }
@@ -89,7 +89,11 @@ final class AppSettings {
             return (id, logo)
         })
         ringStyle = defaults.string(forKey: Keys.ringStyle).flatMap(RingStyle.init(rawValue:)) ?? .status
+        #if DEBUG
         useDemoData = defaults.object(forKey: Keys.useDemoData) as? Bool ?? false
+        #else
+        useDemoData = false // the toggle is Debug-only; never leave a release stuck on made-up numbers
+        #endif
         shortAlertThreshold = Self.alertThreshold(defaults.integer(forKey: Keys.shortAlertThreshold))
         weeklyAlertThreshold = Self.alertThreshold(defaults.integer(forKey: Keys.weeklyAlertThreshold))
         notifyOnShortReset = defaults.bool(forKey: Keys.notifyOnShortReset)

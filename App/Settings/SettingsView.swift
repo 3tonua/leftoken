@@ -162,7 +162,9 @@ struct SettingsView: View {
             Picker(settings.showFiveHourNumber ? "Number colors" : "Ring colors", selection: $settings.ringStyle) {
                 ForEach(RingStyle.allCases) { Text($0.displayName).tag($0) }
             }
+            #if DEBUG
             Toggle("Use demo data", isOn: $settings.useDemoData)
+            #endif
         }
     }
 

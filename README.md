@@ -16,11 +16,15 @@ The name says what it shows: how much of your tokens is **left**. (Formerly Metr
 
 ## Install
 
-With [Homebrew](https://brew.sh):
+With [Homebrew](https://brew.sh), from the `3tonua/tap` tap:
 
 ```bash
-brew install --cask 3tonua/tap/leftoken
+brew trust 3tonua/tap
+brew install 3tonua/tap/leftoken
 ```
+
+Homebrew 7 and later load apps from third-party taps only after `brew trust` (skip that line on older versions).
+Update later with `brew upgrade leftoken`.
 
 Or download `Leftoken-<version>.dmg` from [Releases](https://github.com/3tonua/leftoken/releases/latest),
 open it and drag Leftoken to Applications. The app is signed and notarized by Apple.

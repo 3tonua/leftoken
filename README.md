@@ -5,7 +5,7 @@ The name says what it shows: how much of your tokens is **left**. (Formerly Metr
 
 <p align="center"><img src="docs/demo.gif" width="660" alt="A working day in the menu bar: three Leftoken rings drain and reset, with Claude's popover open"></p>
 
-> Work in progress. **Claude**, **Codex** and **Antigravity** work with real data.
+Supports **Claude Code**, **Codex** and **Antigravity**.
 
 ## Why
 
@@ -91,6 +91,19 @@ is fixed (or click Refresh).
   A Codex API key has no plan limits to show.
 - **Keychain access not allowed.** Click Refresh and choose **Always Allow** in the macOS prompt.
 - **Antigravity is not running.** Its limits come from the running app; open Antigravity.
+- **No icons in the menu bar.** On a MacBook with a notch, macOS hides menu bar icons that don't fit beside it,
+  without telling you. Make room: quit or hide other menu bar apps, or show fewer tools in Settings. ⌘-drag icons
+  to reorder them; ones nearer the right edge stay visible longest. On macOS 26 and later, also check that
+  Leftoken is allowed in System Settings → Menu Bar.
+
+## Uninstall
+
+With Homebrew, `brew uninstall --zap leftoken` quits the app, removes it and deletes its settings.
+
+By hand: quit Leftoken (the power button in the popover), move it from Applications to the Trash, and delete its
+settings and caches: `~/Library/Preferences/com.3tonua.leftoken.plist`, `~/Library/Caches/com.3tonua.leftoken`,
+`~/Library/HTTPStorages/com.3tonua.leftoken` and `~/Library/HTTPStorages/com.3tonua.leftoken.binarycookies`.
+Leftoken never stores your tokens, so there is nothing else to clean up; the tools' own sign-ins stay as they were.
 
 ## Building
 

@@ -103,7 +103,10 @@ final class StatusItemController: NSObject {
         } else {
             refreshIfOld()
             popover.show(relativeTo: sender.bounds, of: sender, preferredEdge: .minY)
-            popover.contentViewController?.view.window?.makeKey()
+            let window = popover.contentViewController?.view.window
+            window?.makeKey()
+            // Don't open with a button focused.
+            window?.makeFirstResponder(nil)
         }
     }
 

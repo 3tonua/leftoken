@@ -8,6 +8,10 @@ struct UsagePopoverView: View {
     /// Pins the clock (README demo); `nil` means the real time.
     var fixedNow: Date?
 
+    /// Set while a Refresh click is being handled, kept for a moment so the spinner is seen even when
+    /// the fetch is instant.
+    @State private var isManuallyRefreshing = false
+
     var body: some View {
         let state = store.state(for: id)
         TimelineView(.periodic(from: .now, by: 30)) { context in
@@ -33,6 +37,8 @@ struct UsagePopoverView: View {
             }
             .padding(14)
             .frame(width: 280)
+            // No focus ring on the last clicked button.
+            .focusEffectDisabled()
         }
     }
 
@@ -66,6 +72,16 @@ struct UsagePopoverView: View {
         }
     }
 
+    private func refresh() {
+        isManuallyRefreshing = true
+        Task {
+            let started = ContinuousClock.now
+            await store.refresh(id)
+            try? await Task.sleep(until: started + .milliseconds(600))
+            isManuallyRefreshing = false
+        }
+    }
+
     private static let relative: RelativeDateTimeFormatter = {
         let formatter = RelativeDateTimeFormatter()
         formatter.dateTimeStyle = .named
@@ -80,13 +96,18 @@ struct UsagePopoverView: View {
                     .foregroundStyle(.secondary)
             }
             Spacer()
+            let busy = isManuallyRefreshing || state.isRefreshing
             Button {
-                Task { await store.refresh(id) }
+                refresh()
             } label: {
-                Image(systemName: "arrow.clockwise")
+                if busy {
+                    ProgressView().controlSize(.small).scaleEffect(0.7).frame(width: 16, height: 16)
+                } else {
+                    Image(systemName: "arrow.clockwise")
+                }
             }
-            .disabled(state.isRefreshing)
-            .help("Refresh")
+            .disabled(busy)
+            .help(busy ? "Updating…" : "Refresh")
             SettingsLink {
                 Image(systemName: "gearshape")
             }

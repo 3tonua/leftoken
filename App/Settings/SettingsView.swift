@@ -7,33 +7,58 @@ struct SettingsView: View {
     private let notifications = NotificationController.shared
     @Bindable private var updater = Updater.shared
 
-    var body: some View {
-        // Two columns: one long form no longer fits a 14" screen.
-        HStack(alignment: .top, spacing: 0) {
-            column {
-                general
-                menuBar
-                logos
-                antigravity
-            }
-            column {
-                display
-                notificationsSection
-                privacy
+    enum Tab: String, CaseIterable {
+        case general = "General"
+        case appearance = "Appearance"
+        case notifications = "Notifications"
+
+        var symbol: String {
+            switch self {
+            case .general: "gearshape"
+            case .appearance: "paintbrush"
+            case .notifications: "bell.badge"
             }
         }
-        .fixedSize()
     }
 
-    private func column(@ViewBuilder _ content: () -> some View) -> some View {
-        Form { content() }
-            .formStyle(.grouped)
-            .scrollDisabled(true)
-            .frame(width: 400)
-            .fixedSize(horizontal: false, vertical: true)
+    /// Renders a single tab's form without the tab bar (`--render-demo`, to check sizes).
+    var onlyTab: Tab?
+
+    var body: some View {
+        if let onlyTab {
+            form(onlyTab)
+        } else {
+            // Tabs, like other Mac apps: one long form no longer fits a 14" screen.
+            TabView {
+                ForEach(Tab.allCases, id: \.self) { tab in
+                    form(tab).tabItem { Label(tab.rawValue, systemImage: tab.symbol) }
+                }
+            }
+        }
     }
 
-    // MARK: - Left column
+    private func form(_ tab: Tab) -> some View {
+        Form {
+            switch tab {
+            case .general:
+                general
+                menuBar
+                privacy
+            case .appearance:
+                display
+                logos
+                antigravity
+            case .notifications:
+                notificationsSection
+            }
+        }
+        .formStyle(.grouped)
+        .scrollDisabled(true)
+        .frame(width: 460)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    // MARK: - Sections
 
     private var general: some View {
         Section {
@@ -84,6 +109,9 @@ struct SettingsView: View {
                 ))
                 .disabled(!settings.isEnabled(id) && settings.enabledProviders.count >= AppSettings.maxProviders)
             }
+            Picker("Refresh every", selection: $settings.pollMinutes) {
+                ForEach(AppSettings.pollIntervalChoices, id: \.self) { Text("\($0) min").tag($0) }
+            }
         } header: {
             Text("Menu bar")
         } footer: {
@@ -123,8 +151,6 @@ struct SettingsView: View {
         }
     }
 
-    // MARK: - Right column
-
     private var display: some View {
         Section("Display") {
             Picker("Tool icon", selection: $settings.iconStyle) {
@@ -135,9 +161,6 @@ struct SettingsView: View {
                 .disabled(!settings.showFiveHourNumber)
             Picker(settings.showFiveHourNumber ? "Number colors" : "Ring colors", selection: $settings.ringStyle) {
                 ForEach(RingStyle.allCases) { Text($0.displayName).tag($0) }
-            }
-            Picker("Refresh every", selection: $settings.pollMinutes) {
-                ForEach(AppSettings.pollIntervalChoices, id: \.self) { Text("\($0) min").tag($0) }
             }
             Toggle("Use demo data", isOn: $settings.useDemoData)
         }

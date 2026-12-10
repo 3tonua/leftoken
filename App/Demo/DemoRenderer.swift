@@ -30,7 +30,9 @@ enum DemoRenderer {
             let expired = await scene.frame(40, failure: .tokenExpired(hint: ClaudeProvider.expiredHint))
             try png(expired).write(to: directory.appendingPathComponent("error-expired.png"))
             // Not in the README: for checking that Settings fits a 14" screen.
-            try png(settingsWindow()).write(to: directory.appendingPathComponent("settings.png"))
+            for tab in SettingsView.Tab.allCases {
+                try png(settingsWindow(tab)).write(to: directory.appendingPathComponent("settings-\(tab.rawValue.lowercased()).png"))
+            }
             print("Rendered \(DemoScene.frameCount) frames and styles.png to \(directory.path)")
         } catch {
             FileHandle.standardError.write(Data("render-demo failed: \(error)\n".utf8))
@@ -39,15 +41,15 @@ enum DemoRenderer {
 
     static let scale: CGFloat = 2
 
-    /// The Settings window content at its natural size, with default settings.
-    static func settingsWindow() -> NSBitmapImageRep {
+    /// One Settings tab at its natural size, with default settings.
+    static func settingsWindow(_ tab: SettingsView.Tab) -> NSBitmapImageRep {
         let defaults = UserDefaults(suiteName: "leftoken-render-demo")!
         defaults.removePersistentDomain(forName: "leftoken-render-demo")
-        let view = NSHostingView(rootView: SettingsView(settings: AppSettings(defaults: defaults)))
+        let view = NSHostingView(rootView: SettingsView(settings: AppSettings(defaults: defaults), onlyTab: tab))
         view.appearance = NSAppearance(named: .aqua)
         view.frame.size = view.fittingSize
         view.layoutSubtreeIfNeeded()
-        print("Settings content: \(Int(view.frame.width)) × \(Int(view.frame.height)) pt")
+        print("Settings \(tab.rawValue): \(Int(view.frame.width)) × \(Int(view.frame.height)) pt")
         let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds)!
         view.cacheDisplay(in: view.bounds, to: rep)
         return rep

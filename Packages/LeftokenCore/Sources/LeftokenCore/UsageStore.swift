@@ -13,6 +13,9 @@ public final class UsageStore {
         public var lastErrorHelp: String?
         public var lastAttempt: Date?
         public var isRefreshing = false
+        /// Set when the provider is rate limiting us but the shown data is still recent, so this is not
+        /// treated as an error: the next update just waits. `.distantPast` means "no time given".
+        public var quietlyRateLimitedUntil: Date?
 
         public init() {}
 
@@ -23,6 +26,8 @@ public final class UsageStore {
     public private(set) var providers: [any Provider]
     public private(set) var states: [ProviderID: ProviderState] = [:]
     public var pollInterval: Duration
+    /// A rate limit is not shown as an error while the last good data is younger than this.
+    public static let quietRateLimitAge: TimeInterval = 10 * 60
 
     @ObservationIgnored private var pollTask: Task<Void, Never>?
 
@@ -80,7 +85,14 @@ public final class UsageStore {
             state.snapshot = snapshot
             state.lastError = nil
             state.lastErrorHelp = nil
+            state.quietlyRateLimitedUntil = nil
+        case .failure(ProviderError.rateLimited(let until))
+            where state.snapshot.map { Date.now.timeIntervalSince($0.fetchedAt) < Self.quietRateLimitAge } == true:
+            state.lastError = nil
+            state.lastErrorHelp = nil
+            state.quietlyRateLimitedUntil = until ?? .distantPast
         case .failure(let error):
+            state.quietlyRateLimitedUntil = nil
             state.lastError = error.localizedDescription
             state.lastErrorHelp = (error as? LocalizedError)?.recoverySuggestion
         }

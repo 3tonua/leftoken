@@ -88,12 +88,22 @@ struct UsagePopoverView: View {
         return formatter
     }()
 
+    /// A short rate limit while the data is recent: not an error, just a later next update.
+    private static func rateLimitNote(_ state: UsageStore.ProviderState, now: Date) -> String {
+        guard let until = state.quietlyRateLimitedUntil else { return "" }
+        guard until > now else { return until == .distantPast ? " · next update later" : "" }
+        return " · next in \(TimeRemainingFormatter.string(until: until, now: now))"
+    }
+
     private func footer(_ state: UsageStore.ProviderState, now: Date) -> some View {
         HStack {
             if let updated = state.snapshot?.fetchedAt {
-                Text("Updated \(Self.relative.localizedString(for: updated, relativeTo: now))")
+                Text("Updated \(Self.relative.localizedString(for: updated, relativeTo: now))"
+                     + Self.rateLimitNote(state, now: now))
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                    .help(state.quietlyRateLimitedUntil == nil ? ""
+                          : "\(id.displayName) asked to slow down; the numbers are still recent.")
             }
             Spacer()
             let busy = isManuallyRefreshing || state.isRefreshing

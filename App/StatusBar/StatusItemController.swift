@@ -112,12 +112,15 @@ final class StatusItemController: NSObject {
         }
     }
 
-    /// Opening the popover fetches fresh numbers unless the last attempt was moments ago. Automatic, so a
+    /// Opening the popover fetches fresh numbers unless they are under 2 minutes old (or the last attempt
+    /// was moments ago): opening it often must not hit the provider's rate limit. Automatic, so a
     /// provider's rate-limit backoff still holds (the Refresh button bypasses it).
     private func refreshIfOld() {
         let state = store.state(for: id)
         guard !state.isRefreshing else { return }
-        if let last = state.lastAttempt, Date.now.timeIntervalSince(last) < 30 { return }
+        let now = Date.now
+        if let fetched = state.snapshot?.fetchedAt, now.timeIntervalSince(fetched) < 120 { return }
+        if let last = state.lastAttempt, now.timeIntervalSince(last) < 30 { return }
         Task { await store.refresh(id, .automatic) }
     }
 

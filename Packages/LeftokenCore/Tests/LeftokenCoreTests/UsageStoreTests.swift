@@ -15,9 +15,13 @@ private final class Switch: @unchecked Sendable {
 private struct FlakyProvider: Provider {
     let id = ProviderID.codex
     let toggle: Switch
+    var error = ProviderError.http(status: 500)
+    var fetchedAt: Date = .now
     func fetch(_ trigger: FetchTrigger) async throws -> UsageSnapshot {
-        if toggle.fail { throw ProviderError.http(status: 500) }
-        return MockProvider.demoSnapshot(for: id)
+        if toggle.fail { throw error }
+        var snapshot = MockProvider.demoSnapshot(for: id)
+        snapshot.fetchedAt = fetchedAt
+        return snapshot
     }
 }
 
@@ -43,6 +47,37 @@ private struct FlakyProvider: Provider {
         toggle.fail = false
         await store.refresh(.codex)
         #expect(store.state(for: .codex).isStale == false)
+    }
+
+    @Test func rateLimitWithRecentDataIsNotAnError() async {
+        let toggle = Switch()
+        let until = Date.now.addingTimeInterval(40)
+        let store = UsageStore(providers: [FlakyProvider(toggle: toggle, error: .rateLimited(until: until))])
+        await store.refreshAll()
+        toggle.fail = true
+        await store.refreshAll()
+        var state = store.state(for: .codex)
+        #expect(state.isStale == false)
+        #expect(state.quietlyRateLimitedUntil == until)
+
+        toggle.fail = false
+        await store.refreshAll()
+        state = store.state(for: .codex)
+        #expect(state.quietlyRateLimitedUntil == nil)
+    }
+
+    @Test func rateLimitWithOldDataIsAnError() async {
+        let toggle = Switch()
+        let old = Date.now.addingTimeInterval(-UsageStore.quietRateLimitAge - 60)
+        let store = UsageStore(providers: [
+            FlakyProvider(toggle: toggle, error: .rateLimited(until: nil), fetchedAt: old),
+        ])
+        await store.refreshAll()
+        toggle.fail = true
+        await store.refreshAll()
+        let state = store.state(for: .codex)
+        #expect(state.isStale)
+        #expect(state.quietlyRateLimitedUntil == nil)
     }
 
     @Test func removingProviderDropsItsState() async {

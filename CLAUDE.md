@@ -43,6 +43,10 @@ Before implementing any adapter, verify current endpoints/response format agains
   with microseconds); any may be `null`. Many other keys exist — ignore them.
   Rules: read Keychain via Security.framework (system prompt → "Always Allow"); do NOT use the `/usr/bin/security`
   trick that skips the prompt. Never refresh the token (would rotate Claude Code's refresh token) — expired → error.
+  The token is cached in memory until `expiresAt` or a 401 (then re-read once and retried). Claude Code rewrites the
+  item on renewal, which can drop our "Always Allow" (partition list), so only the first read after launch and
+  `.user` fetches may prompt; other reads use `SecKeychainSetUserInteractionAllowed(false)` (`KeychainInteraction`;
+  `kSecUseAuthenticationUIFail` does NOT stop file-keychain prompts) and fail as `.keychainDenied` → "click Refresh".
   429 → back off (Retry-After or 5 min) for automatic polls; manual refresh bypasses. Honest User-Agent works.
 - **Codex** ✅ implemented (`Providers/Codex/`, verified live Dec 2026): `$CODEX_HOME/auth.json` or
   `~/.codex/auth.json` (`tokens.access_token`, `tokens.account_id`; expiry from the JWT `exp`; API-key mode has no

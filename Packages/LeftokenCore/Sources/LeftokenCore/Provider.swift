@@ -35,7 +35,7 @@ public enum ProviderError: Error, Equatable, Sendable, LocalizedError {
         switch self {
         case .notImplemented: "Not implemented yet"
         case .notAuthenticated: "Not signed in"
-        case .keychainDenied: "Keychain access not allowed"
+        case .keychainDenied: "Keychain access needed"
         case .tokenExpired: "Sign-in expired"
         case .rateLimited(let until):
             if let until {

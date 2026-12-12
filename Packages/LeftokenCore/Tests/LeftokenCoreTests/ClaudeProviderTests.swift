@@ -1,4 +1,5 @@
 import Foundation
+import os
 import Testing
 @testable import LeftokenCore
 
@@ -102,13 +103,15 @@ private final class CredentialsSource: @unchecked Sendable {
     private let lock = NSLock()
     private var _result: Result<ClaudeCredentials, ProviderError>
     private(set) var reads = 0
+    /// `allowUI` of each read.
+    private(set) var prompts: [Bool] = []
     init(_ result: Result<ClaudeCredentials, ProviderError>) { _result = result }
     var result: Result<ClaudeCredentials, ProviderError> {
         get { lock.withLock { _result } }
         set { lock.withLock { _result = newValue } }
     }
-    func read() throws -> ClaudeCredentials {
-        try lock.withLock { reads += 1; return try _result.get() }
+    func read(allowUI: Bool) throws -> ClaudeCredentials {
+        try lock.withLock { reads += 1; prompts.append(allowUI); return try _result.get() }
     }
 }
 
@@ -120,7 +123,7 @@ private final class CredentialsSource: @unchecked Sendable {
 
     private func provider(_ source: CredentialsSource, _ transport: FakeTransport) -> ClaudeProvider {
         let now = now
-        return ClaudeProvider(readCredentials: { try source.read() }, transport: transport, now: { now })
+        return ClaudeProvider(readCredentials: { try source.read(allowUI: $0) }, transport: transport, now: { now })
     }
 
     @Test func sendsTokenAndBetaHeader() async throws {
@@ -179,8 +182,47 @@ private final class CredentialsSource: @unchecked Sendable {
         source.result = .success(validCredentials)
         _ = try await claude.fetch(.user)
         #expect(source.reads == 2)
-        _ = try? await claude.fetch(.automatic) // allowed again; the transport is empty, so it throws
-        #expect(source.reads == 3)
+        _ = try? await claude.fetch(.automatic) // allowed again (the transport is empty, so it throws)
+        #expect(source.reads == 2) // the token is cached
+        #expect(transport.requestCount == 2)
+    }
+
+    @Test func tokenIsCachedAndLaterReadsAreSilent() async throws {
+        let source = CredentialsSource(.success(validCredentials))
+        let transport = FakeTransport([
+            (200, [:], try fixture("claude-usage")),
+            (200, [:], try fixture("claude-usage")),
+            (401, [:], Data()),
+            (200, [:], try fixture("claude-usage")),
+        ])
+        let claude = provider(source, transport)
+        _ = try await claude.fetch(.automatic)
+        _ = try await claude.fetch(.automatic)
+        #expect(source.reads == 1)
+
+        // Claude Code renewed the token: the server rejects the cached one, a silent read gets the new one.
+        var renewed = validCredentials
+        renewed.accessToken = "renewed"
+        source.result = .success(renewed)
+        _ = try await claude.fetch(.automatic)
+        #expect(source.prompts == [true, false])
+        #expect(transport.requests.last?.value(forHTTPHeaderField: "Authorization") == "Bearer renewed")
+    }
+
+    @Test func expiredCacheIsReadAgain() async throws {
+        let transport = FakeTransport([(200, [:], try fixture("claude-usage")), (200, [:], try fixture("claude-usage"))])
+        let source = CredentialsSource(.success(validCredentials))
+        let clock = OSAllocatedUnfairLock(initialState: now)
+        let claude = ClaudeProvider(readCredentials: { try source.read(allowUI: $0) }, transport: transport,
+                                    now: { clock.withLock { $0 } })
+        _ = try await claude.fetch(.automatic)
+
+        var renewed = validCredentials
+        renewed.expiresAt = now + 4 * 3600
+        source.result = .success(renewed)
+        clock.withLock { $0 = now + 7200 } // the cached token has expired
+        _ = try await claude.fetch(.automatic)
+        #expect(source.prompts == [true, false])
     }
 
     @Test func retryAfterAsHTTPDate() {

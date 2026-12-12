@@ -63,11 +63,12 @@ struct ClaudeCredentialsReader: Sendable {
     var environment: [String: String] = ProcessInfo.processInfo.environment
     var homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser
 
-    func read() throws -> ClaudeCredentials {
+    /// `allowUI: false` never shows the Keychain prompt: a read that would need it fails with `.keychainDenied`.
+    func read(allowUI: Bool = true) throws -> ClaudeCredentials {
         if let data = try? Data(contentsOf: credentialsFileURL) {
             return try ClaudeCredentials.parse(data)
         }
-        return try ClaudeCredentials.parse(readKeychain())
+        return try ClaudeCredentials.parse(readKeychain(allowUI: allowUI))
     }
 
     var credentialsFileURL: URL {
@@ -77,7 +78,9 @@ struct ClaudeCredentialsReader: Sendable {
     }
 
     /// May show the system "allow access" prompt the first time (and after every rebuild of an ad-hoc signed app).
-    private func readKeychain() throws -> Data {
+    /// Claude Code rewrites this item when it renews its token, which can drop an earlier "Always Allow", so
+    /// background reads pass `allowUI: false` and the prompt only comes when the user asks.
+    private func readKeychain(allowUI: Bool) throws -> Data {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: Self.keychainService,
@@ -85,7 +88,11 @@ struct ClaudeCredentialsReader: Sendable {
             kSecReturnData as String: true,
         ]
         var result: CFTypeRef?
-        let status = SecItemCopyMatching(query as CFDictionary, &result)
+        // The login keychain is a file-based keychain: `kSecUseAuthenticationUIFail` does not stop its access
+        // prompt (checked Dec 2026), only the process-wide interaction switch does.
+        let status = KeychainInteraction.withInteraction(allowed: allowUI) {
+            SecItemCopyMatching(query as CFDictionary, &result)
+        }
         switch status {
         case errSecSuccess:
             guard let data = result as? Data else {
@@ -99,5 +106,38 @@ struct ClaudeCredentialsReader: Sendable {
         default:
             throw ProviderError.unexpectedResponse("Keychain error \(status)")
         }
+    }
+}
+
+/// Turns Keychain UI off for one call. The switch is process-wide, so calls are serialized.
+enum KeychainInteraction {
+    private static let lock = NSLock()
+
+    static func withInteraction<T>(allowed: Bool, _ body: () -> T) -> T {
+        if allowed { return body() }
+        return lock.withLock {
+            let legacy: any LegacyKeychainSwitch.Type = LegacySwitch.self
+            let previous = legacy.isAllowed
+            legacy.isAllowed = false
+            defer { legacy.isAllowed = previous }
+            return body()
+        }
+    }
+}
+
+/// Indirection that keeps the deprecated (but still the only working) API from warning at every build.
+private protocol LegacyKeychainSwitch {
+    static var isAllowed: Bool { get set }
+}
+
+private enum LegacySwitch: LegacyKeychainSwitch {
+    @available(macOS, deprecated: 10.10)
+    static var isAllowed: Bool {
+        get {
+            var allowed: DarwinBoolean = true
+            SecKeychainGetUserInteractionAllowed(&allowed)
+            return allowed.boolValue
+        }
+        set { SecKeychainSetUserInteractionAllowed(newValue) }
     }
 }

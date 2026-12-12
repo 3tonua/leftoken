@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 /// Claude Code subscription limits.
 ///
@@ -17,19 +18,28 @@ public final class ClaudeProvider: Provider {
         then click Refresh. Still failing? Run `/login` in Claude Code.
         """
 
-    private let readCredentials: @Sendable () throws -> ClaudeCredentials
+    /// `allowUI`: whether the Keychain may show its access prompt.
+    private let readCredentials: @Sendable (_ allowUI: Bool) throws -> ClaudeCredentials
     private let transport: any HTTPTransport
     private let now: @Sendable () -> Date
     /// After a denied Keychain prompt or a 429, automatic polls stay quiet until the user asks.
     private let backoff = FetchBackoff()
 
+    private struct CacheState {
+        /// Kept in memory only, until it expires or the server rejects it, so the Keychain is read rarely.
+        var credentials: ClaudeCredentials?
+        /// The first read after launch may prompt even when automatic (the welcome window explains it).
+        var hasRead = false
+    }
+    private let cache = OSAllocatedUnfairLock(initialState: CacheState())
+
     public convenience init() {
         let reader = ClaudeCredentialsReader()
-        self.init(readCredentials: { try reader.read() }, transport: URLSessionTransport(), now: { .now })
+        self.init(readCredentials: { try reader.read(allowUI: $0) }, transport: URLSessionTransport(), now: { .now })
     }
 
     init(
-        readCredentials: @escaping @Sendable () throws -> ClaudeCredentials,
+        readCredentials: @escaping @Sendable (_ allowUI: Bool) throws -> ClaudeCredentials,
         transport: any HTTPTransport,
         now: @escaping @Sendable () -> Date
     ) {
@@ -42,29 +52,57 @@ public final class ClaudeProvider: Provider {
         let now = now()
         try backoff.check(trigger, now: now)
 
-        let credentials: ClaudeCredentials
-        do {
-            credentials = try readCredentials()
-            backoff.recordAccessGranted()
-        } catch ProviderError.keychainDenied {
-            backoff.recordAccessDenied()
-            throw ProviderError.keychainDenied
+        var fromCache = true
+        var credentials: ClaudeCredentials
+        if let cached = cache.withLock({ $0.credentials }), !cached.isExpired(now: now) {
+            credentials = cached
+        } else {
+            credentials = try readFresh(trigger)
+            fromCache = false
         }
         if credentials.isExpired(now: now) {
             throw ProviderError.tokenExpired(hint: Self.expiredHint)
         }
 
-        let (data, response) = try await transport.data(for: Self.request(token: credentials.accessToken))
+        var (data, response) = try await transport.data(for: Self.request(token: credentials.accessToken))
+        if response.statusCode == 401, fromCache {
+            // Claude Code may have renewed the token since it was cached: read it again and retry once.
+            cache.withLock { $0.credentials = nil }
+            let fresh = try readFresh(trigger)
+            if fresh.accessToken != credentials.accessToken, !fresh.isExpired(now: now) {
+                credentials = fresh
+                (data, response) = try await transport.data(for: Self.request(token: credentials.accessToken))
+            }
+        }
         switch response.statusCode {
         case 200:
             backoff.recordSuccess()
             return try ClaudeUsageResponse.decode(data).snapshot(planName: credentials.planName, fetchedAt: now)
         case 401:
+            cache.withLock { $0.credentials = nil }
             throw ProviderError.tokenExpired(hint: Self.expiredHint)
         case 429:
             throw backoff.recordRateLimit(response, now: now)
         default:
             throw ProviderError.http(status: response.statusCode)
+        }
+    }
+
+    /// Reads the credentials, prompting for Keychain access only when the user asked (or on the first read).
+    private func readFresh(_ trigger: FetchTrigger) throws -> ClaudeCredentials {
+        let allowUI = trigger == .user || !cache.withLock { $0.hasRead }
+        do {
+            let credentials = try readCredentials(allowUI)
+            backoff.recordAccessGranted()
+            cache.withLock { $0 = CacheState(credentials: credentials, hasRead: true) }
+            return credentials
+        } catch ProviderError.keychainDenied {
+            cache.withLock { $0 = CacheState(credentials: nil, hasRead: true) }
+            backoff.recordAccessDenied()
+            throw ProviderError.keychainDenied
+        } catch {
+            cache.withLock { $0.hasRead = true }
+            throw error
         }
     }
 

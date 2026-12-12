@@ -92,7 +92,9 @@ is fixed (or click Refresh).
 - **Sign-in expired (Codex).** Same idea: open Codex and send any message. Still failing? Run `codex login`.
 - **Not signed in.** Sign in to the tool on this Mac (`claude`, or `codex login` with ChatGPT).
   A Codex API key has no plan limits to show.
-- **Keychain access not allowed.** Click Refresh and choose **Always Allow** in the macOS prompt.
+- **Keychain access needed.** Click Refresh and choose **Always Allow** in the macOS prompt. Claude Code sometimes
+  rewrites its Keychain item when it renews its sign-in, which can undo an earlier Always Allow; Leftoken then waits for
+  your click instead of showing the prompt by itself.
 - **Antigravity is not running.** Its limits come from the running app; open Antigravity.
 - **No icons in the menu bar.** On a MacBook with a notch, macOS hides menu bar icons that don't fit beside it,
   without telling you. Make room: quit or hide other menu bar apps, or show fewer tools in Settings. ⌘-drag icons

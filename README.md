@@ -45,7 +45,7 @@ and keep Antigravity running to see its limits. To see the welcome window again,
 - Click an icon for exact percentages and reset times, plus a forecast: at your average rate since the window
   began, whether the quota lasts until the reset or when it runs out.
 - Once a window's reset time passes it shows as full, even before Leftoken has fetched new numbers.
-<p align="center"><img src="docs/styles.png" width="536" alt="Display options on a dark and a light menu bar: status ring, color logos, monochrome ring, number mode, monochrome number"></p>
+<p align="center"><img src="docs/styles.png" width="536" alt="Display options on a dark and a light menu bar: status ring, color logos, monochrome ring, number with color logos, monochrome number"></p>
 
 - Each tool can show one of two logos: Claude Code or Claude, Codex or OpenAI, Antigravity or Gemini.
 - The tool logo in the center can be monochrome (following the menu bar, or forced dark or light) or in color. Set this in Settings.

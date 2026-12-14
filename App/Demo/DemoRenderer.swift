@@ -338,7 +338,7 @@ private enum StyleSheet {
         Row(title: "Ring", number: false, iconStyle: .monochrome, ringStyle: .status),
         Row(title: "Ring, color logos", number: false, iconStyle: .color, ringStyle: .status),
         Row(title: "Monochrome ring", number: false, iconStyle: .monochrome, ringStyle: .monochrome),
-        Row(title: "Number", number: true, iconStyle: .monochrome, ringStyle: .status),
+        Row(title: "Number, color logos", number: true, iconStyle: .color, ringStyle: .status),
         Row(title: "Monochrome number", number: true, iconStyle: .monochrome, ringStyle: .monochrome),
     ]
 

@@ -38,6 +38,10 @@ final class AppSettings {
     var antigravityPool: AntigravityPool {
         didSet { defaults.set(antigravityPool.rawValue, forKey: Keys.antigravityPool) }
     }
+    /// How Claude Code's Keychain item is read: through `/usr/bin/security` (no prompts) or with macOS asking.
+    var claudeKeychainAccess: ClaudeKeychainAccess {
+        didSet { defaults.set(claudeKeychainAccess.rawValue, forKey: Keys.claudeKeychainAccess) }
+    }
     var iconStyle: IconStyle {
         didSet { defaults.set(iconStyle.rawValue, forKey: Keys.iconStyle) }
     }
@@ -96,6 +100,8 @@ final class AppSettings {
         let minutes = defaults.integer(forKey: Keys.pollMinutes)
         pollMinutes = Self.pollIntervalChoices.contains(minutes) ? minutes : 3
         antigravityPool = defaults.string(forKey: Keys.antigravityPool).flatMap(AntigravityPool.init(rawValue:)) ?? .gemini
+        claudeKeychainAccess = defaults.string(forKey: Keys.claudeKeychainAccess)
+            .flatMap(ClaudeKeychainAccess.init(rawValue:)) ?? .securityTool
         iconStyle = defaults.string(forKey: Keys.iconStyle).flatMap(IconStyle.init(rawValue:)) ?? .monochrome
         let storedLogos = defaults.dictionary(forKey: Keys.logos) as? [String: String] ?? [:]
         logos = Dictionary(uniqueKeysWithValues: storedLogos.compactMap { key, value in
@@ -143,6 +149,7 @@ final class AppSettings {
         static let numberWeeklySwitch = "numberWeeklySwitch"
         static let pollMinutes = "pollMinutes"
         static let antigravityPool = "antigravityPool"
+        static let claudeKeychainAccess = "claudeKeychainAccess"
         static let useDemoData = "useDemoData"
         static let iconStyle = "iconStyle"
         static let ringStyle = "ringStyle"
@@ -200,6 +207,24 @@ enum RingStyle: String, CaseIterable, Identifiable {
         switch self {
         case .status: "Status (green, yellow, red)"
         case .monochrome: "Monochrome (same as tool icon)"
+        }
+    }
+}
+
+extension ClaudeKeychainAccess {
+    var displayName: String {
+        switch self {
+        case .securityTool: "Without prompts"
+        case .keychainAPI: "Ask macOS for access"
+        }
+    }
+
+    var explanation: String {
+        switch self {
+        case .securityTool:
+            "Reads Claude Code's Keychain item with the system “security” tool, as Claude Code itself does. No password prompts, also after Claude Code renews its sign-in."
+        case .keychainAPI:
+            "macOS asks to allow Leftoken, and asks again each time Claude Code renews its sign-in. Until you allow it (click Refresh), Claude's limits are not updated."
         }
     }
 }

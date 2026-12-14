@@ -225,6 +225,59 @@ private final class CredentialsSource: @unchecked Sendable {
         #expect(source.prompts == [true, false])
     }
 
+    @Test func expiredTokenIsReadAgainOnlyAfterClaudeCodeRenewsIt() async throws {
+        var expired = validCredentials
+        expired.expiresAt = now - 1
+        let source = CredentialsSource(.success(expired))
+        let stamp = OSAllocatedUnfairLock(initialState: now - 9 * 3600)
+        let transport = FakeTransport([(200, [:], try fixture("claude-usage"))])
+        let now = now
+        let claude = ClaudeProvider(readCredentials: { try source.read(allowUI: $0) },
+                                    credentialsModified: { stamp.withLock { $0 } }, transport: transport, now: { now })
+
+        // Overnight: the token has expired and Claude Code has not been used.
+        for _ in 0..<3 {
+            await #expect(throws: ProviderError.tokenExpired(hint: ClaudeProvider.expiredHint)) {
+                try await claude.fetch(.automatic)
+            }
+        }
+        #expect(source.reads == 1)
+
+        // Claude Code renews it: the next poll picks it up by itself.
+        source.result = .success(validCredentials)
+        stamp.withLock { $0 = now }
+        _ = try await claude.fetch(.automatic)
+        #expect(source.reads == 2)
+        #expect(source.prompts == [true, false])
+        #expect(transport.requestCount == 1)
+    }
+
+    @Test func deniedReadWakesUpWhenClaudeCodeRewritesItsCredentials() async throws {
+        let source = CredentialsSource(.failure(.keychainDenied))
+        let stamp = OSAllocatedUnfairLock(initialState: now - 3600)
+        let transport = FakeTransport([(200, [:], try fixture("claude-usage"))])
+        let now = now
+        let claude = ClaudeProvider(readCredentials: { try source.read(allowUI: $0) },
+                                    credentialsModified: { stamp.withLock { $0 } }, transport: transport, now: { now })
+
+        await #expect(throws: ProviderError.keychainDenied) { try await claude.fetch(.automatic) }
+        await #expect(throws: ProviderError.keychainDenied) { try await claude.fetch(.automatic) }
+        #expect(source.reads == 1)
+
+        source.result = .success(validCredentials)
+        stamp.withLock { $0 = now }
+        _ = try await claude.fetch(.automatic)
+        #expect(source.prompts == [true, false])
+    }
+
+    @Test func securityToolOutput() {
+        #expect(ClaudeCredentialsReader.decodePassword(Data("{\"a\":1}\n".utf8)) == Data("{\"a\":1}".utf8))
+        // Non-printable data comes back as hex.
+        #expect(ClaudeCredentialsReader.decodePassword(Data("7b7d\n".utf8)) == Data("{}".utf8))
+        #expect(SecurityTool.exitStatus(errSecItemNotFound) == 44)
+        #expect(SecurityTool.exitStatus(errSecUserCanceled) == 128)
+    }
+
     @Test func retryAfterAsHTTPDate() {
         let response = HTTPURLResponse(url: ClaudeProvider.usageURL, statusCode: 429, httpVersion: nil,
                                        headerFields: ["Retry-After": "Wed, 15 Jan 2027 08:00:00 GMT"])!

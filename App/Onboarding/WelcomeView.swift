@@ -16,7 +16,7 @@ struct WelcomeView: View {
         VStack(alignment: .leading, spacing: 18) {
             header
             tools
-            if selection.contains(.claude) {
+            if selection.contains(.claude), settings.claudeKeychainAccess == .keychainAPI {
                 Label {
                     Text("Next, macOS asks to let Leftoken read the “Claude Code-credentials” Keychain item. Choose **Always Allow**.")
                 } icon: {

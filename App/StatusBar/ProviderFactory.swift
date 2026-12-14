@@ -6,7 +6,7 @@ enum ProviderFactory {
     static func make(_ id: ProviderID, settings: AppSettings) -> any Provider {
         if settings.useDemoData { return MockProvider(id: id) }
         switch id {
-        case .claude: return ClaudeProvider()
+        case .claude: return ClaudeProvider(keychainAccess: settings.claudeKeychainAccess)
         case .codex: return CodexProvider()
         case .antigravity: return AntigravityProvider(pool: settings.antigravityPool)
         }

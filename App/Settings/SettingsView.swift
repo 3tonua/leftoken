@@ -43,6 +43,7 @@ struct SettingsView: View {
             case .general:
                 general
                 menuBar
+                claude
                 privacy
             case .appearance:
                 display
@@ -201,6 +202,18 @@ struct SettingsView: View {
         .onChange(of: settings.alertRules) { if settings.alertRules.isEnabled { notifications.requestAuthorizationIfNeeded() } }
         .onChange(of: settings.notifyOnShortReset) { if settings.notifyOnShortReset { notifications.requestAuthorizationIfNeeded() } }
         .onChange(of: settings.notifyOnWeeklyReset) { if settings.notifyOnWeeklyReset { notifications.requestAuthorizationIfNeeded() } }
+    }
+
+    private var claude: some View {
+        Section {
+            Picker("Read the Keychain", selection: $settings.claudeKeychainAccess) {
+                ForEach(ClaudeKeychainAccess.allCases, id: \.self) { Text($0.displayName).tag($0) }
+            }
+        } header: {
+            Text("Claude Code sign-in")
+        } footer: {
+            Text(settings.claudeKeychainAccess.explanation)
+        }
     }
 
     private var privacy: some View {

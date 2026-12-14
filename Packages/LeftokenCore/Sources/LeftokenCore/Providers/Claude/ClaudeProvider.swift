@@ -14,12 +14,14 @@ public final class ClaudeProvider: Provider {
     static let signInHint = "Run `claude` in Terminal and sign in. Leftoken picks it up within a few minutes."
     /// Claude Code renews its token only while it is used, and Leftoken never refreshes it itself.
     public static let expiredHint = """
-        Claude Code renews it only while you use it. Run `claude` in Terminal and send any message, \
-        then click Refresh. Still failing? Run `/login` in Claude Code.
+        Claude Code renews it only while you use it. Run `claude` in Terminal and send any message: \
+        Leftoken picks up the new sign-in at its next update. Still failing? Run `/login` in Claude Code.
         """
 
     /// `allowUI`: whether the Keychain may show its access prompt.
     private let readCredentials: @Sendable (_ allowUI: Bool) throws -> ClaudeCredentials
+    /// When Claude Code last wrote its credentials, read without the token (never prompts).
+    private let credentialsModified: @Sendable () -> Date?
     private let transport: any HTTPTransport
     private let now: @Sendable () -> Date
     /// After a denied Keychain prompt or a 429, automatic polls stay quiet until the user asks.
@@ -30,34 +32,52 @@ public final class ClaudeProvider: Provider {
         var credentials: ClaudeCredentials?
         /// The first read after launch may prompt even when automatic (the welcome window explains it).
         var hasRead = false
+        /// `credentialsModified` at the last read. A newer one means Claude Code renewed its token since.
+        var readStamp: Date?
     }
     private let cache = OSAllocatedUnfairLock(initialState: CacheState())
 
-    public convenience init() {
-        let reader = ClaudeCredentialsReader()
-        self.init(readCredentials: { try reader.read(allowUI: $0) }, transport: URLSessionTransport(), now: { .now })
+    public convenience init(keychainAccess: ClaudeKeychainAccess = .securityTool) {
+        let reader = ClaudeCredentialsReader(keychainAccess: keychainAccess)
+        self.init(
+            readCredentials: { try reader.read(allowUI: $0) },
+            credentialsModified: { reader.modificationDate() },
+            transport: URLSessionTransport(),
+            now: { .now }
+        )
     }
 
     init(
         readCredentials: @escaping @Sendable (_ allowUI: Bool) throws -> ClaudeCredentials,
+        credentialsModified: @escaping @Sendable () -> Date? = { nil },
         transport: any HTTPTransport,
         now: @escaping @Sendable () -> Date
     ) {
         self.readCredentials = readCredentials
+        self.credentialsModified = credentialsModified
         self.transport = transport
         self.now = now
     }
 
     public func fetch(_ trigger: FetchTrigger) async throws -> UsageSnapshot {
         let now = now()
+        // Waking up: once Claude Code has renewed its token (it rewrites its credentials), the next poll reads it,
+        // even after a denied read. Until then, an expired token is not read again for nothing.
+        let stamp = credentialsModified()
+        let (hasRead, readStamp) = cache.withLock { ($0.hasRead, $0.readStamp) }
+        let renewedSinceRead = hasRead && stamp != nil && stamp != readStamp
+        if renewedSinceRead { backoff.recordAccessGranted() }
         try backoff.check(trigger, now: now)
 
         var fromCache = true
         var credentials: ClaudeCredentials
         if let cached = cache.withLock({ $0.credentials }), !cached.isExpired(now: now) {
             credentials = cached
+        } else if let cached = cache.withLock({ $0.credentials }), trigger == .automatic, stamp != nil,
+                  !renewedSinceRead {
+            credentials = cached // expired, and Claude Code has not written a new one: fails below without a read
         } else {
-            credentials = try readFresh(trigger)
+            credentials = try readFresh(trigger, stamp: stamp)
             fromCache = false
         }
         if credentials.isExpired(now: now) {
@@ -68,7 +88,7 @@ public final class ClaudeProvider: Provider {
         if response.statusCode == 401, fromCache {
             // Claude Code may have renewed the token since it was cached: read it again and retry once.
             cache.withLock { $0.credentials = nil }
-            let fresh = try readFresh(trigger)
+            let fresh = try readFresh(trigger, stamp: credentialsModified())
             if fresh.accessToken != credentials.accessToken, !fresh.isExpired(now: now) {
                 credentials = fresh
                 (data, response) = try await transport.data(for: Self.request(token: credentials.accessToken))
@@ -89,19 +109,20 @@ public final class ClaudeProvider: Provider {
     }
 
     /// Reads the credentials, prompting for Keychain access only when the user asked (or on the first read).
-    private func readFresh(_ trigger: FetchTrigger) throws -> ClaudeCredentials {
+    /// `stamp`: `credentialsModified()` taken before the read.
+    private func readFresh(_ trigger: FetchTrigger, stamp: Date?) throws -> ClaudeCredentials {
         let allowUI = trigger == .user || !cache.withLock { $0.hasRead }
         do {
             let credentials = try readCredentials(allowUI)
             backoff.recordAccessGranted()
-            cache.withLock { $0 = CacheState(credentials: credentials, hasRead: true) }
+            cache.withLock { $0 = CacheState(credentials: credentials, hasRead: true, readStamp: stamp) }
             return credentials
         } catch ProviderError.keychainDenied {
-            cache.withLock { $0 = CacheState(credentials: nil, hasRead: true) }
+            cache.withLock { $0 = CacheState(credentials: nil, hasRead: true, readStamp: stamp) }
             backoff.recordAccessDenied()
             throw ProviderError.keychainDenied
         } catch {
-            cache.withLock { $0.hasRead = true }
+            cache.withLock { $0.hasRead = true; $0.readStamp = stamp }
             throw error
         }
     }
@@ -119,8 +140,8 @@ public final class ClaudeProvider: Provider {
 
 extension ClaudeProvider {
     /// Raw response body, for diagnostics (`leftoken-probe`). Never logs the token.
-    public static func fetchRawUsage() async throws -> (status: Int, body: Data) {
-        let credentials = try ClaudeCredentialsReader().read()
+    public static func fetchRawUsage(keychainAccess: ClaudeKeychainAccess = .securityTool) async throws -> (status: Int, body: Data) {
+        let credentials = try ClaudeCredentialsReader(keychainAccess: keychainAccess).read()
         let (data, response) = try await URLSessionTransport().data(for: request(token: credentials.accessToken))
         return (response.statusCode, data)
     }

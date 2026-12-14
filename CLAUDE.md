@@ -41,12 +41,16 @@ Before implementing any adapter, verify current endpoints/response format agains
   rateLimitTier}`) → `GET https://api.anthropic.com/api/oauth/usage` with `anthropic-beta: oauth-2025-04-20`.
   Windows `five_hour` / `seven_day` (`utilization` int %, `utilization_precise` 1-decimal %, `resets_at` ISO 8601
   with microseconds); any may be `null`. Many other keys exist — ignore them.
-  Rules: read Keychain via Security.framework (system prompt → "Always Allow"); do NOT use the `/usr/bin/security`
-  trick that skips the prompt. Never refresh the token (would rotate Claude Code's refresh token) — expired → error.
-  The token is cached in memory until `expiresAt` or a 401 (then re-read once and retried). Claude Code rewrites the
-  item on renewal, which can drop our "Always Allow" (partition list), so only the first read after launch and
-  `.user` fetches may prompt; other reads use `SecKeychainSetUserInteractionAllowed(false)` (`KeychainInteraction`;
-  `kSecUseAuthenticationUIFail` does NOT stop file-keychain prompts) and fail as `.keychainDenied` → "click Refresh".
+  Keychain read (`ClaudeKeychainAccess`, setting, user-approved Dec 2026): default `.securityTool` runs
+  `/usr/bin/security find-generic-password -s … -w` — Claude Code writes the item with `security add-generic-password -U`
+  (checked in 2.1.346), so the tool stays on its ACL and never prompts, while renewal drops our app's "Always Allow".
+  `.keychainAPI` = Security.framework with the prompt. Never refresh the token (would rotate Claude Code's refresh
+  token) — expired → error. The token is cached in memory until `expiresAt` or a 401 (then re-read once and retried).
+  Wake-up: each fetch reads the item's modification date (attributes only, no prompt); a change since the last read
+  lifts a `.keychainDenied` backoff and re-reads an expired token, otherwise an expired token isn't re-read.
+  With `.keychainAPI`, only the first read after launch and `.user` fetches may prompt; other reads use
+  `SecKeychainSetUserInteractionAllowed(false)` (`KeychainInteraction`; `kSecUseAuthenticationUIFail` does NOT stop
+  file-keychain prompts) and fail as `.keychainDenied` → "click Refresh".
   429 → back off (Retry-After or 5 min) for automatic polls; manual refresh bypasses. Honest User-Agent works.
 - **Codex** ✅ implemented (`Providers/Codex/`, verified live Dec 2026): `$CODEX_HOME/auth.json` or
   `~/.codex/auth.json` (`tokens.access_token`, `tokens.account_id`; expiry from the JWT `exp`; API-key mode has no
@@ -102,7 +106,7 @@ Before implementing any adapter, verify current endpoints/response format agains
   from the last known data even when stale). Low-limit alerts: only fresh data. Demo data never notifies; permission is requested when a setting is turned on. Debug: `--test-notification` posts a sample.
 - First launch: `App/Onboarding/` welcome window (tool detection via Core `ProviderDetection`, which never reads a
   token: Keychain check is attributes-only, so no prompt). Status items and polling start only after it closes, so
-  the Keychain prompt follows its explanation. `hasCompletedOnboarding` defaults to true for users with existing
+  the Keychain prompt (only with `.keychainAPI`) follows its explanation. `hasCompletedOnboarding` defaults to true for users with existing
   settings. Settings → Show Welcome… reopens it; Debug: `--show-welcome`.
 - Ad-hoc signed debug builds get a new code signature on every build, so macOS asks for Keychain access again.
 - Provider glyphs: sources in `Design/provider-icons/` (LobeHub Icons SVGs, wordmarks, webp tiles);

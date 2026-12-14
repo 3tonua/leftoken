@@ -69,6 +69,7 @@ final class StatusBarController {
         var ids: [ProviderID]
         var pollMinutes: Int
         var antigravityPool: AntigravityPool
+        var claudeKeychainAccess: ClaudeKeychainAccess
         var useDemoData: Bool
     }
 
@@ -81,6 +82,7 @@ final class StatusBarController {
                 ids: settings.enabledProviders,
                 pollMinutes: settings.pollMinutes,
                 antigravityPool: settings.antigravityPool,
+                claudeKeychainAccess: settings.claudeKeychainAccess,
                 useDemoData: settings.useDemoData
             )
         } onChange: { [weak self] in

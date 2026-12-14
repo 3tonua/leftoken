@@ -31,7 +31,7 @@ open it and drag Leftoken to Applications. The app is signed and notarized by Ap
 Requires macOS 14 or later, Apple silicon or Intel.
 
 On first launch a welcome window shows which tools are signed in on this Mac, lets you pick the ones to show
-and turn on **Open at login**, and explains the Keychain prompt that follows. After that Leftoken lives in the
+and turn on **Open at login**. After that Leftoken lives in the
 menu bar only (no Dock icon). It reads the sign-ins already on that Mac, so sign in to Claude Code and Codex there,
 and keep Antigravity running to see its limits. To see the welcome window again, use **Show Welcome…** in Settings.
 
@@ -78,8 +78,10 @@ It also never refreshes or changes them, so it cannot sign you out of your tools
 Antigravity is read from the app's own local server on `127.0.0.1`, so it only updates while Antigravity is running.
 Leftoken does not use Antigravity's Google sign-in.
 
-The first time Leftoken reads Claude Code's token, macOS asks for permission to access the "Claude Code-credentials" Keychain item.
-Choose **Always Allow**. If the token has expired, open Claude Code once and Leftoken will pick up the fresh token.
+Claude Code keeps its token in the "Claude Code-credentials" Keychain item. By default Leftoken reads it the way
+Claude Code itself does, with the system `security` tool, so there is no password prompt, also after Claude Code
+renews its sign-in. If you'd rather have macOS ask, set **Settings → General → Claude Code sign-in** to
+**Ask macOS for access** and choose **Always Allow** in the prompt (macOS asks again each time Claude Code renews its sign-in).
 
 ## Troubleshooting
 
@@ -88,13 +90,14 @@ are from the last successful update. Leftoken keeps checking, so fresh numbers r
 is fixed (or click Refresh).
 
 - **Sign-in expired (Claude).** Claude Code renews its sign-in only while you use it, and Leftoken never renews it
-  for you. Run `claude` in Terminal and send any message, then click Refresh. Still failing? Run `/login` in Claude Code.
+  for you. Run `claude` in Terminal and send any message: Leftoken notices the renewed sign-in and updates by itself
+  within a few minutes. Still failing? Run `/login` in Claude Code.
 - **Sign-in expired (Codex).** Same idea: open Codex and send any message. Still failing? Run `codex login`.
 - **Not signed in.** Sign in to the tool on this Mac (`claude`, or `codex login` with ChatGPT).
   A Codex API key has no plan limits to show.
-- **Keychain access needed.** Click Refresh and choose **Always Allow** in the macOS prompt. Claude Code sometimes
-  rewrites its Keychain item when it renews its sign-in, which can undo an earlier Always Allow; Leftoken then waits for
-  your click instead of showing the prompt by itself.
+- **Keychain access needed** (only with **Ask macOS for access**). Click Refresh and choose **Always Allow** in the
+  macOS prompt. Claude Code rewrites its Keychain item when it renews its sign-in, which undoes an earlier Always Allow;
+  Leftoken then waits for your click instead of showing the prompt by itself. The default setting avoids this.
 - **Antigravity is not running.** Its limits come from the running app; open Antigravity.
 - **No icons in the menu bar.** On a MacBook with a notch, macOS hides menu bar icons that don't fit beside it,
   without telling you. Make room: quit or hide other menu bar apps, or show fewer tools in Settings. ⌘-drag icons

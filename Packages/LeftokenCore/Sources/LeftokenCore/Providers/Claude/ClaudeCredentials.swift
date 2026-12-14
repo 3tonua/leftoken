@@ -55,20 +55,35 @@ struct ClaudeCredentials: Sendable, Equatable {
     }
 }
 
+/// How Leftoken reads Claude Code's Keychain item.
+public enum ClaudeKeychainAccess: String, Sendable, CaseIterable {
+    /// Through `/usr/bin/security`, as Claude Code itself does. The tool is always on the item's access list
+    /// (Claude Code writes the item with it), so this never prompts, also after Claude Code renews its token.
+    case securityTool
+    /// Through Security.framework: macOS asks to allow Leftoken, and asks again after Claude Code rewrites the
+    /// item when it renews its token, because that drops Leftoken from the item's access list.
+    case keychainAPI
+}
+
 /// Where Claude Code keeps its credentials: `$CLAUDE_CONFIG_DIR/.credentials.json` or
 /// `~/.claude/.credentials.json` if present, otherwise the login Keychain item "Claude Code-credentials".
 struct ClaudeCredentialsReader: Sendable {
     static let keychainService = "Claude Code-credentials"
+    static let securityToolPath = "/usr/bin/security"
 
     var environment: [String: String] = ProcessInfo.processInfo.environment
     var homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser
+    var keychainAccess: ClaudeKeychainAccess = .securityTool
 
     /// `allowUI: false` never shows the Keychain prompt: a read that would need it fails with `.keychainDenied`.
     func read(allowUI: Bool = true) throws -> ClaudeCredentials {
         if let data = try? Data(contentsOf: credentialsFileURL) {
             return try ClaudeCredentials.parse(data)
         }
-        return try ClaudeCredentials.parse(readKeychain(allowUI: allowUI))
+        switch keychainAccess {
+        case .securityTool: return try ClaudeCredentials.parse(readWithSecurityTool(allowUI: allowUI))
+        case .keychainAPI: return try ClaudeCredentials.parse(readKeychain(allowUI: allowUI))
+        }
     }
 
     var credentialsFileURL: URL {
@@ -77,8 +92,58 @@ struct ClaudeCredentialsReader: Sendable {
         return base.appendingPathComponent(".credentials.json")
     }
 
+    /// When the credentials last changed (the file's or the Keychain item's modification date), read without
+    /// the token, so it never prompts. Claude Code rewrites them when it renews its token. `nil` if unknown.
+    func modificationDate() -> Date? {
+        if let attributes = try? FileManager.default.attributesOfItem(atPath: credentialsFileURL.path) {
+            return attributes[.modificationDate] as? Date
+        }
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: Self.keychainService,
+            kSecMatchLimit as String: kSecMatchLimitOne,
+            kSecReturnAttributes as String: true,
+        ]
+        var result: CFTypeRef?
+        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
+              let attributes = result as? [String: Any] else { return nil }
+        return attributes[kSecAttrModificationDate as String] as? Date
+    }
+
+    /// `security find-generic-password -w` prints the item's data. It is on the item's access list, so no prompt;
+    /// should one come anyway (an item written some other way), a background read gives up after a few seconds.
+    private func readWithSecurityTool(allowUI: Bool) throws -> Data {
+        let output = try SecurityTool.run(
+            Self.securityToolPath,
+            arguments: ["find-generic-password", "-s", Self.keychainService, "-w"],
+            timeout: allowUI ? 120 : 10
+        )
+        switch output.status {
+        case 0:
+            return Self.decodePassword(output.stdout)
+        case SecurityTool.exitStatus(errSecItemNotFound):
+            throw ProviderError.notAuthenticated(hint: ClaudeProvider.signInHint)
+        case SecurityTool.exitStatus(errSecUserCanceled), SecurityTool.exitStatus(errSecAuthFailed),
+             SecurityTool.exitStatus(errSecInteractionNotAllowed), SecurityTool.timedOutStatus:
+            throw ProviderError.keychainDenied
+        default:
+            throw ProviderError.unexpectedResponse("security exited with \(output.status)")
+        }
+    }
+
+    /// `-w` prints the data as text, or as hex when it is not printable.
+    static func decodePassword(_ stdout: Data) -> Data {
+        var text = String(decoding: stdout, as: UTF8.self)
+        if text.hasSuffix("\n") { text.removeLast() }
+        if !text.hasPrefix("{"), text.count.isMultiple(of: 2), !text.isEmpty,
+           text.allSatisfy(\.isHexDigit), let bytes = Data(hex: text) {
+            return bytes
+        }
+        return Data(text.utf8)
+    }
+
     /// May show the system "allow access" prompt the first time (and after every rebuild of an ad-hoc signed app).
-    /// Claude Code rewrites this item when it renews its token, which can drop an earlier "Always Allow", so
+    /// Claude Code rewrites this item when it renews its token, which drops an earlier "Always Allow", so
     /// background reads pass `allowUI: false` and the prompt only comes when the user asks.
     private func readKeychain(allowUI: Bool) throws -> Data {
         let query: [String: Any] = [
@@ -106,6 +171,76 @@ struct ClaudeCredentialsReader: Sendable {
         default:
             throw ProviderError.unexpectedResponse("Keychain error \(status)")
         }
+    }
+}
+
+/// Runs `/usr/bin/security` and collects its output. The output holds the token: never log it.
+enum SecurityTool {
+    struct Output {
+        var status: Int32
+        var stdout: Data
+    }
+
+    /// Exit status reported when the tool was stopped after its timeout.
+    static let timedOutStatus: Int32 = -1
+
+    /// `security` exits with the low byte of the `OSStatus` it got (errSecItemNotFound → 44).
+    static func exitStatus(_ status: OSStatus) -> Int32 { Int32(UInt32(bitPattern: status) & 0xFF) }
+
+    static func run(_ path: String, arguments: [String], timeout: TimeInterval) throws -> Output {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: path)
+        process.arguments = arguments
+        let stdout = Pipe()
+        process.standardOutput = stdout
+        process.standardError = FileHandle.nullDevice
+        process.standardInput = FileHandle.nullDevice
+        do {
+            try process.run()
+        } catch {
+            throw ProviderError.unexpectedResponse("could not run security")
+        }
+        // A prompt would keep the tool (and its output) open: stop it after the timeout.
+        let watchdog = Watchdog(process)
+        DispatchQueue.global().asyncAfter(deadline: .now() + timeout, execute: watchdog.item)
+        let data = stdout.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        watchdog.item.cancel()
+        if watchdog.fired { return Output(status: timedOutStatus, stdout: Data()) }
+        return Output(status: process.terminationStatus, stdout: data)
+    }
+
+    private final class Watchdog: @unchecked Sendable {
+        private let lock = NSLock()
+        private var _fired = false
+        private let process: Process
+        private(set) var item: DispatchWorkItem!
+
+        init(_ process: Process) {
+            self.process = process
+            item = DispatchWorkItem { [weak self] in
+                guard let self else { return }
+                lock.withLock { _fired = true }
+                process.terminate()
+            }
+        }
+
+        var fired: Bool { lock.withLock { _fired } }
+    }
+}
+
+private extension Data {
+    init?(hex: String) {
+        var bytes = [UInt8]()
+        bytes.reserveCapacity(hex.count / 2)
+        var index = hex.startIndex
+        while index < hex.endIndex {
+            let next = hex.index(index, offsetBy: 2)
+            guard let byte = UInt8(hex[index..<next], radix: 16) else { return nil }
+            bytes.append(byte)
+            index = next
+        }
+        self.init(bytes)
     }
 }
 

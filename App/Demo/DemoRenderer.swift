@@ -400,12 +400,17 @@ private enum StyleSheet {
             if row.number {
                 guard let glyph = RingRenderer.glyphImage(provider: id, logo: id.defaultLogo, iconStyle: row.iconStyle, dimmed: false)
                 else { continue }
-                let label = NumberLabel(
-                    window: snapshot.numberWindow(.short, switchToWeeklyAt: row.weeklySwitch),
-                    weeklyMark: snapshot.numberSwitchedToWeekly(.short, switchToWeeklyAt: row.weeklySwitch),
-                    showPercentSign: true, showResetTime: row.resetTime,
-                    iconStyle: row.iconStyle, ringStyle: row.ringStyle, dimmed: false, now: now
-                )
+                // Built under the light appearance whatever the bar's, as in the app, where the menu bar can be
+                // dark while the system is light: the colors must resolve when drawn, not here.
+                var label: NumberLabel!
+                NSAppearance(named: .aqua)!.performAsCurrentDrawingAppearance {
+                    label = NumberLabel(
+                        window: snapshot.numberWindow(.short, switchToWeeklyAt: row.weeklySwitch),
+                        weeklyMark: snapshot.numberSwitchedToWeekly(.short, switchToWeeklyAt: row.weeklySwitch),
+                        showPercentSign: true, showResetTime: row.resetTime,
+                        iconStyle: row.iconStyle, ringStyle: row.ringStyle, dimmed: false, now: now
+                    )
+                }
                 if let stacked = label.stackedImage(glyph: glyph) {
                     DemoRenderer.drawIcon(stacked, x: x, barHeight: rect.height)
                     x += stacked.size.width + 12

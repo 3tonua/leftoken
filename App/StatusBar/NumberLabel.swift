@@ -22,8 +22,19 @@ struct NumberLabel {
         // Without the ring, the number carries the status color (unless the ring style is monochrome).
         let base = iconStyle.tint ?? .labelColor
         let status = ringStyle == .status ? window.map { RingRenderer.color(for: $0.status) } : nil
-        numberColor = (status ?? base).withAlphaComponent(dimmed ? 0.45 : 1)
-        smallColor = base.withAlphaComponent(dimmed ? 0.4 : 0.8)
+        numberColor = Self.color(status ?? base, alpha: dimmed ? 0.45 : 1)
+        smallColor = Self.color(base, alpha: dimmed ? 0.4 : 0.8)
+    }
+
+    /// `withAlphaComponent` freezes a dynamic color (`labelColor`) to the appearance at the time of the call, and
+    /// the menu bar's can differ from the app's (dark wallpaper, full screen); apply the alpha at draw time.
+    private static func color(_ color: NSColor, alpha: CGFloat) -> NSColor {
+        guard alpha < 1 else { return color }
+        return NSColor(name: nil) { appearance in
+            var resolved = color
+            appearance.performAsCurrentDrawingAppearance { resolved = color.withAlphaComponent(alpha) }
+            return resolved
+        }
     }
 
     /// One line, for the button title: "74%" or "W 8%".

@@ -32,6 +32,10 @@ final class AppSettings {
     var showPercentSign: Bool {
         didSet { defaults.set(showPercentSign, forKey: Keys.showPercentSign) }
     }
+    /// Number mode: the time until the shown limit resets, in small type under the number.
+    var showResetTime: Bool {
+        didSet { defaults.set(showResetTime, forKey: Keys.showResetTime) }
+    }
     var pollMinutes: Int {
         didSet { defaults.set(pollMinutes, forKey: Keys.pollMinutes) }
     }
@@ -72,8 +76,16 @@ final class AppSettings {
     var notifyOnWeeklyReset: Bool {
         didSet { defaults.set(notifyOnWeeklyReset, forKey: Keys.notifyOnWeeklyReset) }
     }
+    /// Notify about resets only when the limit was low before.
+    var notifyOnResetOnlyWhenLow: Bool {
+        didSet { defaults.set(notifyOnResetOnlyWhenLow, forKey: Keys.notifyOnResetOnlyWhenLow) }
+    }
     /// Any notification is on (permission is needed).
-    var wantsNotifications: Bool { alertRules.isEnabled || notifyOnShortReset || notifyOnWeeklyReset }
+    var wantsNotifications: Bool { alertRules.isEnabled || resetRules.isEnabled }
+
+    var resetRules: ResetReminderRules {
+        ResetReminderRules(short: notifyOnShortReset, weekly: notifyOnWeeklyReset, onlyWhenLow: notifyOnResetOnlyWhenLow)
+    }
 
     var alertRules: LimitAlertRules {
         LimitAlertRules(shortThreshold: shortAlertThreshold, weeklyThreshold: weeklyAlertThreshold)
@@ -95,6 +107,7 @@ final class AppSettings {
         enabledProviders = stored ?? ProviderID.allCases
         showFiveHourNumber = defaults.object(forKey: Keys.showFiveHourNumber) as? Bool ?? false
         showPercentSign = defaults.object(forKey: Keys.showPercentSign) as? Bool ?? true
+        showResetTime = defaults.bool(forKey: Keys.showResetTime)
         numberWindow = defaults.string(forKey: Keys.numberWindow).flatMap(NumberWindowChoice.init) ?? .short
         numberWeeklySwitch = Self.alertThreshold(defaults.integer(forKey: Keys.numberWeeklySwitch))
         let minutes = defaults.integer(forKey: Keys.pollMinutes)
@@ -119,6 +132,7 @@ final class AppSettings {
         weeklyAlertThreshold = Self.alertThreshold(defaults.integer(forKey: Keys.weeklyAlertThreshold))
         notifyOnShortReset = defaults.bool(forKey: Keys.notifyOnShortReset)
         notifyOnWeeklyReset = defaults.bool(forKey: Keys.notifyOnWeeklyReset)
+        notifyOnResetOnlyWhenLow = defaults.bool(forKey: Keys.notifyOnResetOnlyWhenLow)
     }
 
     private static func alertThreshold(_ stored: Int) -> Int? {
@@ -147,6 +161,7 @@ final class AppSettings {
         static let showPercentSign = "showPercentSign"
         static let numberWindow = "numberWindow"
         static let numberWeeklySwitch = "numberWeeklySwitch"
+        static let showResetTime = "showResetTime"
         static let pollMinutes = "pollMinutes"
         static let antigravityPool = "antigravityPool"
         static let claudeKeychainAccess = "claudeKeychainAccess"
@@ -159,6 +174,7 @@ final class AppSettings {
         static let weeklyAlertThreshold = "weeklyAlertThreshold"
         static let notifyOnShortReset = "notifyOnShortReset"
         static let notifyOnWeeklyReset = "notifyOnWeeklyReset"
+        static let notifyOnResetOnlyWhenLow = "notifyOnResetOnlyWhenLow"
     }
 }
 

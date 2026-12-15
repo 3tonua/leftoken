@@ -60,6 +60,12 @@ public struct UsageSnapshot: Equatable, Sendable {
         }
     }
 
+    /// `numberWindow` shows the weekly limit in place of the chosen 5-hour one, so the number needs a mark.
+    public func numberSwitchedToWeekly(_ choice: NumberWindowChoice, switchToWeeklyAt threshold: Int? = nil) -> Bool {
+        choice == .short && shortWindow != nil
+            && numberWindow(choice, switchToWeeklyAt: threshold)?.kind == .weekly
+    }
+
     /// The snapshot with windows whose reset time has passed shown as full (see `UsageWindow.current`).
     public func current(now: Date = .now) -> UsageSnapshot {
         var copy = self

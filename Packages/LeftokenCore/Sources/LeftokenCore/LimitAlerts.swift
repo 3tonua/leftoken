@@ -79,30 +79,93 @@ public struct LimitAlertTracker: Codable, Equatable, Sendable {
     }
 }
 
-/// "Claude's 5-hour limit has reset": scheduled for the short window's reset time while some of it is used.
-public enum ResetReminder {
+/// Which resets to notify about.
+public struct ResetReminderRules: Equatable, Sendable {
+    /// The 5-hour window (or a daily one, for tools that have it instead).
+    public var short: Bool
+    public var weekly: Bool
+    /// Only when the limit was low (`ResetReminder.lowPercent`) before the reset.
+    public var onlyWhenLow: Bool
+
+    public init(short: Bool = false, weekly: Bool = false, onlyWhenLow: Bool = false) {
+        self.short = short
+        self.weekly = weekly
+        self.onlyWhenLow = onlyWhenLow
+    }
+
+    public var isEnabled: Bool { short || weekly }
+
+    func allows(_ window: UsageWindow) -> Bool {
+        (window.kind.isShort ? short : weekly)
+            && window.remainingPercent < 100
+            && (!onlyWhenLow || window.remainingPercent <= ResetReminder.lowPercent)
+    }
+}
+
+/// "Claude: 5-hour limit has reset": scheduled for the window's reset time while some of it is used, or
+/// posted right away when a fetch shows that the provider reset it ahead of time.
+public struct ResetReminder: Equatable, Sendable {
+    /// At or below this % left, a limit counts as low for `ResetReminderRules.onlyWhenLow`.
+    public static let lowPercent: Double = 20
+
+    public var provider: ProviderID
+    public var kind: WindowKind
+    /// When to notify; `nil` = now (an early reset).
+    public var date: Date?
+    public var body: String
+
+    public var identifier: String {
+        Self.identifier(provider, short: kind.isShort) + (date == nil ? ".early" : "")
+    }
+
+    public var title: String {
+        "\(provider.displayName): \(kind.displayName.lowercased()) limit has reset" + (date == nil ? " early" : "")
+    }
+
     /// The short window keeps the original identifier, so reminders scheduled by older versions are replaced.
     public static func identifier(_ provider: ProviderID, short: Bool = true) -> String {
         short ? "reset.\(provider.rawValue)" : "reset.\(provider.rawValue).weekly"
     }
 
-    /// The 5-hour (or daily) window, or the weekly one.
-    public static func window(in snapshot: UsageSnapshot, short: Bool = true) -> UsageWindow? {
-        short ? snapshot.shortWindow : snapshot.weeklyWindow
-    }
-
-    /// When to notify, or `nil` when there is nothing to wait for (window missing or unused, or no reset time).
-    public static func date(for snapshot: UsageSnapshot, short: Bool = true, now: Date = .now) -> Date? {
-        guard let window = window(in: snapshot, short: short), window.remainingPercent < 100,
+    /// The reminder to schedule, or `nil` when there is nothing to wait for (turned off, window missing or
+    /// unused, or no reset time).
+    public static func scheduled(
+        for snapshot: UsageSnapshot, short: Bool, rules: ResetReminderRules, now: Date = .now
+    ) -> ResetReminder? {
+        guard let window = short ? snapshot.shortWindow : snapshot.weeklyWindow, rules.allows(window),
               let resetsAt = window.resetsAt, resetsAt > now
         else { return nil }
-        return resetsAt
+        return ResetReminder(provider: snapshot.provider, kind: window.kind, date: resetsAt,
+                             body: body(after: window.kind, in: snapshot, at: resetsAt))
     }
 
-    public static func title(_ snapshot: UsageSnapshot, short: Bool = true) -> String {
-        let kind = window(in: snapshot, short: short)?.kind ?? (short ? .fiveHour : .weekly)
-        return "\(snapshot.provider.displayName): \(kind.displayName.lowercased()) limit has reset"
+    /// Limits that are (nearly) full again although their reset was still ahead. Small corrections by the
+    /// provider don't count, nor does a reset only moments away, which the scheduled reminder covers.
+    public static func early(
+        from previous: UsageSnapshot, to current: UsageSnapshot, rules: ResetReminderRules
+    ) -> [ResetReminder] {
+        // Another plan most likely means another account.
+        guard previous.provider == current.provider, previous.planName == current.planName else { return [] }
+        return current.windows.compactMap { window in
+            guard let old = previous.window(window.kind), rules.allows(old),
+                  let resetsAt = old.resetsAt, resetsAt.timeIntervalSince(current.fetchedAt) > 120,
+                  window.remainingPercent >= 90, window.remainingPercent - old.remainingPercent >= 10
+            else { return nil }
+            return ResetReminder(provider: current.provider, kind: window.kind, date: nil,
+                                 body: body(after: window.kind, in: current, at: current.fetchedAt))
+        }
     }
 
-    public static let body = "The full limit is available again."
+    /// The other limit still applies after a reset, so say how much of it is left.
+    static func body(after kind: WindowKind, in snapshot: UsageSnapshot, at date: Date) -> String {
+        let other = kind.isShort ? snapshot.weeklyWindow : snapshot.shortWindow
+        guard let other = other?.current(now: date), other.remainingPercent < 100 else {
+            return "The full limit is available again."
+        }
+        let name = "\(other.kind.displayName) limit"
+        let left = Int(other.remainingPercent.rounded(.down))
+        let state = left == 0 ? "\(name) is used up" : "\(name): \(left)% left"
+        guard let resetsAt = other.resetsAt else { return state + "." }
+        return "\(state), resets in \(TimeRemainingFormatter.string(until: resetsAt, now: date))."
+    }
 }

@@ -29,14 +29,15 @@ final class StatusItemController: NSObject {
         )
     }
 
-    /// Ring mode: the two-arc ring around the logo. Number mode (`showNumber`): the logo and the
-    /// 5-hour remaining number, no ring.
+    /// Ring mode: the two-arc ring around the logo. Number mode (`showNumber`): the logo and the remaining
+    /// number, no ring; with `showResetTime`, the time until the reset under the number.
     func update(
         state: UsageStore.ProviderState,
         showNumber: Bool,
         showPercentSign: Bool,
         numberWindow: NumberWindowChoice,
         weeklySwitch: Int?,
+        showResetTime: Bool,
         logo: ProviderLogo,
         iconStyle: IconStyle,
         ringStyle: RingStyle,
@@ -46,14 +47,25 @@ final class StatusItemController: NSObject {
         let dimmed = state.isStale || state.snapshot == nil
 
         if showNumber {
-            button.image = RingRenderer.glyphImage(provider: id, logo: logo, iconStyle: iconStyle, dimmed: dimmed)
-            button.attributedTitle = Self.numberTitle(
-                window: state.snapshot?.current(now: now).numberWindow(numberWindow, switchToWeeklyAt: weeklySwitch),
-                showPercentSign: showPercentSign,
-                iconStyle: iconStyle, ringStyle: ringStyle, dimmed: dimmed
+            let snapshot = state.snapshot?.current(now: now)
+            let label = NumberLabel(
+                window: snapshot?.numberWindow(numberWindow, switchToWeeklyAt: weeklySwitch),
+                weeklyMark: snapshot?.numberSwitchedToWeekly(numberWindow, switchToWeeklyAt: weeklySwitch) ?? false,
+                showPercentSign: showPercentSign, showResetTime: showResetTime,
+                iconStyle: iconStyle, ringStyle: ringStyle, dimmed: dimmed, now: now
             )
-            button.imagePosition = .imageLeft
-            button.imageHugsTitle = true
+            let glyph = RingRenderer.glyphImage(provider: id, logo: logo, iconStyle: iconStyle, dimmed: dimmed)
+            if let stacked = label.stackedImage(glyph: glyph) {
+                stacked.accessibilityDescription = "\(id.displayName) \(label.number)"
+                button.image = stacked
+                button.title = ""
+                button.imagePosition = .imageOnly
+            } else {
+                button.image = glyph
+                button.attributedTitle = label.title
+                button.imagePosition = .imageLeft
+                button.imageHugsTitle = true
+            }
         } else {
             button.image = RingRenderer.image(
                 layout: RingLayout(snapshot: state.snapshot, now: now),
@@ -67,24 +79,6 @@ final class StatusItemController: NSObject {
             button.imagePosition = .imageOnly
         }
         button.toolTip = tooltip(for: state, now: now)
-    }
-
-    /// Number mode title: the remaining % of the chosen window (`UsageSnapshot.numberWindow`).
-    static func numberTitle(
-        window: UsageWindow?, showPercentSign: Bool, iconStyle: IconStyle, ringStyle: RingStyle, dimmed: Bool
-    ) -> NSAttributedString {
-        let text = window.map { "\(Int($0.remainingPercent.rounded()))" + (showPercentSign ? "%" : "") } ?? "–"
-        // Without the ring, the number carries the status color (unless the ring style is monochrome).
-        var color: NSColor = (ringStyle == .status ? window.map { RingRenderer.color(for: $0.status) } : nil)
-            ?? iconStyle.tint ?? .labelColor
-        if dimmed { color = color.withAlphaComponent(0.45) }
-        return NSAttributedString(
-            string: text,
-            attributes: [
-                .font: NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium),
-                .foregroundColor: color,
-            ]
-        )
     }
 
     func remove() {

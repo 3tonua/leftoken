@@ -13,6 +13,19 @@ public enum TimeRemainingFormatter {
         if hours > 0 { return "\(hours)h \(mins)m" }
         return "\(mins)m"
     }
+
+    /// Shortest form, for the menu bar: "3d", "2h14", "45m", "<1m".
+    public static func compact(until date: Date, now: Date = .now) -> String {
+        let seconds = Int(date.timeIntervalSince(now))
+        guard seconds >= 60 else { return "<1m" }
+        let minutes = seconds / 60
+        if minutes >= 24 * 60 { return "\(minutes / (24 * 60))d" }
+        if minutes >= 60 {
+            let mins = minutes % 60
+            return "\(minutes / 60)h" + (mins < 10 ? "0" : "") + "\(mins)"
+        }
+        return "\(minutes)m"
+    }
 }
 
 /// Clock time of a reset: "14:00" today, "Sat 09:00" on another day (12/24-hour per the locale).

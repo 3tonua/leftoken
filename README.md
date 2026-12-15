@@ -45,13 +45,14 @@ and keep Antigravity running to see its limits. To see the welcome window again,
 - Click an icon for exact percentages and reset times, plus a forecast: at your average rate since the window
   began, whether the quota lasts until the reset or when it runs out.
 - Once a window's reset time passes it shows as full, even before Leftoken has fetched new numbers.
-<p align="center"><img src="docs/styles.png" width="536" alt="Display options on a dark and a light menu bar: status ring, color logos, monochrome ring, number with color logos, monochrome number"></p>
+<p align="center"><img src="docs/styles.png" width="536" alt="Display options on a dark and a light menu bar: status ring, color logos, monochrome ring, number with color logos, monochrome number, number with the time until reset"></p>
 
 - Each tool can show one of two logos: Claude Code or Claude, Codex or OpenAI, Antigravity or Gemini.
 - The tool logo in the center can be monochrome (following the menu bar, or forced dark or light) or in color. Set this in Settings.
 - Prefer numbers? Turn on **Show remaining as a number**: the icon becomes the logo plus the % left (colored by
   status), with or without the % sign. Pick whether it shows the 5-hour or the weekly limit; with the 5-hour one,
-  **Switch to weekly** can show the weekly limit instead once it drops to 5–20% left.
+  **Switch to weekly** can show the weekly limit instead once it drops to 5–20% left, marked with a small W.
+  **Show time until reset** adds it in small type under the number.
 - Prefer a quieter look? Set **Ring colors** to Monochrome: the arcs take the logo's color (for example, white),
   and the fill alone shows what is left.
 
@@ -66,7 +67,9 @@ come from this repository's GitHub releases. (Leftoken 0.2.0 and earlier have no
 
 In Settings → Notifications, pick when to be warned: when 5, 10, 15 or 20% of the **5-hour** limit is left, and
 separately for the **weekly** limit. Each alert comes once per window and again only after the window resets.
-You can also be notified when a used 5-hour or weekly window resets (separate switches). Click a notification to open that tool's details.
+You can also be notified when a used 5-hour or weekly window resets (separate switches), always or only if 20% or
+less was left. The notification names the limit that reset and how much of the other one remains, and also comes
+when a provider resets a limit ahead of time. Click a notification to open that tool's details.
 macOS asks for permission the first time you turn one on.
 
 ## Privacy

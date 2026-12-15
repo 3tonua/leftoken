@@ -163,4 +163,22 @@ import Testing
         // The 5-hour window is even lower: it is the tighter limit, so it stays.
         #expect(snapshot(short: 2, weekly: 8).numberWindow(.short, switchToWeeklyAt: 10)?.kind == .fiveHour)
     }
+
+    @Test func marksOnlyASwitchedNumber() {
+        #expect(snapshot(short: 100, weekly: 10).numberSwitchedToWeekly(.short, switchToWeeklyAt: 10))
+        #expect(!snapshot(short: 100, weekly: 11).numberSwitchedToWeekly(.short, switchToWeeklyAt: 10))
+        #expect(!snapshot(short: 100, weekly: 10).numberSwitchedToWeekly(.weekly)) // chosen, not switched
+        #expect(!snapshot(short: nil, weekly: 10).numberSwitchedToWeekly(.short, switchToWeeklyAt: 10)) // weekly-only tool
+    }
+}
+
+@Suite struct CompactTimeRemainingTests {
+    @Test(arguments: [
+        (30.0, "<1m"), (45 * 60, "45m"), (3600, "1h00"), (2 * 3600 + 14 * 60, "2h14"),
+        (23 * 3600 + 59 * 60, "23h59"), (24 * 3600, "1d"), (3.9 * 86400, "3d"),
+    ] as [(TimeInterval, String)])
+    func formats(interval: TimeInterval, expected: String) {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        #expect(TimeRemainingFormatter.compact(until: now + interval, now: now) == expected)
+    }
 }

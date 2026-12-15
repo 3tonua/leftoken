@@ -23,7 +23,11 @@ final class NotificationController: NSObject {
     @ObservationIgnored private var handled: [ProviderID: UsageSnapshot] = [:]
     @ObservationIgnored private var handledRules: LimitAlertRules?
     /// Pending reset reminders by notification identifier.
-    @ObservationIgnored private var scheduledResets: [String: Date] = [:]
+    @ObservationIgnored private var scheduledResets: [String: ResetReminder] = [:]
+    /// Last successful fetch per tool, kept through errors, to notice early resets.
+    @ObservationIgnored private var lastFresh: [ProviderID: UsageSnapshot] = [:]
+    @ObservationIgnored private var antigravityPool: AntigravityPool?
+    @ObservationIgnored private var poolChangedAt = Date.distantPast
 
     private static let trackerKey = "limitAlertTracker"
     nonisolated private static let providerKey = "provider"
@@ -101,7 +105,8 @@ final class NotificationController: NSObject {
         guard let store else { return }
         // Read every input inside the tracking scope so settings changes re-run this too.
         let rules = settings.alertRules
-        let notifyOnReset = [true: settings.notifyOnShortReset, false: settings.notifyOnWeeklyReset]
+        let resetRules = settings.resetRules
+        let pool = settings.antigravityPool
         let demo = settings.useDemoData
         let ids = Set(store.providers.map(\.id))
 
@@ -127,20 +132,30 @@ final class NotificationController: NSObject {
         handled = snapshots
         saveTracker()
 
-        // Reset reminders: one pending notification per tool and window (short, weekly), moved when the
-        // reset time changes.
+        // The other Antigravity pool has its own limits: a jump between the two is not a reset.
+        if pool != antigravityPool {
+            if antigravityPool != nil { poolChangedAt = .now }
+            antigravityPool = pool
+        }
+        for (id, snapshot) in snapshots {
+            if let previous = lastFresh[id], previous != snapshot,
+               id != .antigravity || previous.fetchedAt > poolChangedAt {
+                for reminder in ResetReminder.early(from: previous, to: snapshot, rules: resetRules) { post(reminder) }
+            }
+            lastFresh[id] = snapshot
+        }
+        lastFresh = lastFresh.filter { ids.contains($0.key) }
+
+        // Reset reminders: one pending notification per tool and window (short, weekly), replaced when the
+        // reset time or the text changes.
         for id in ProviderID.allCases {
             for short in [true, false] {
-                let date = notifyOnReset[short] == true
-                    ? lastKnown[id].flatMap { ResetReminder.date(for: $0, short: short) } : nil
+                let reminder = lastKnown[id].flatMap { ResetReminder.scheduled(for: $0, short: short, rules: resetRules) }
                 let identifier = ResetReminder.identifier(id, short: short)
-                guard scheduledResets[identifier] != date else { continue }
-                scheduledResets[identifier] = date
+                guard scheduledResets[identifier] != reminder else { continue }
+                scheduledResets[identifier] = reminder
                 center.removePendingNotificationRequests(withIdentifiers: [identifier])
-                if let date, let snapshot = lastKnown[id] {
-                    schedule(identifier: identifier, provider: id, title: ResetReminder.title(snapshot, short: short),
-                             body: ResetReminder.body, at: date)
-                }
+                if let reminder { post(reminder) }
             }
         }
     }
@@ -150,12 +165,13 @@ final class NotificationController: NSObject {
         center.add(UNNotificationRequest(identifier: alert.identifier, content: content, trigger: nil))
     }
 
-    private func schedule(identifier: String, provider: ProviderID, title: String, body: String, at date: Date) {
-        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: max(date.timeIntervalSinceNow, 1), repeats: false)
-        let request = UNNotificationRequest(
-            identifier: identifier, content: content(provider: provider, title: title, body: body), trigger: trigger
-        )
-        center.add(request)
+    /// Scheduled for the reminder's date, or right away for an early reset.
+    private func post(_ reminder: ResetReminder) {
+        let trigger = reminder.date.map {
+            UNTimeIntervalNotificationTrigger(timeInterval: max($0.timeIntervalSinceNow, 1), repeats: false)
+        }
+        let content = content(provider: reminder.provider, title: reminder.title, body: reminder.body)
+        center.add(UNNotificationRequest(identifier: reminder.identifier, content: content, trigger: trigger))
     }
 
     private func content(provider: ProviderID, title: String, body: String) -> UNMutableNotificationContent {

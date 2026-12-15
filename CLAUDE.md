@@ -26,7 +26,9 @@ Open source (MIT), portfolio project. Repo: github.com/3tonua/leftoken
   Setting picks the 5h or weekly window; with 5h, an optional "switch to weekly" threshold (5–20% left) shows the
   weekly number instead once it is that low and below the 5h one (`UsageSnapshot.numberWindow`). Tools lacking the
   chosen window show the one they have. The number takes the status color (or the icon color with monochrome
-  "ring colors"). A weekly bar under the number was rejected: its width would vary with the digits.
+  "ring colors"). When the number switched to weekly by itself, a small "W" precedes it (not when weekly was chosen or
+  is the tool's only window). Optional time until reset (setting, off by default): small type under the number
+  ("2h14", "3d"; "W 3d" when switched), drawn into the image by `NumberLabel`. A weekly bar under the number was rejected: its width would vary with the digits.
 - Click → SwiftUI popover with exact % and time until reset.
 - Provider with a single window (weekly-only or daily-only) → one continuous arc.
 - Constraints: menu bar height ~24pt, icon ~22pt; width matters on notched MacBooks.
@@ -88,7 +90,7 @@ Before implementing any adapter, verify current endpoints/response format agains
 
 ## Repository layout & commands
 - `project.yml` — XcodeGen spec; `Leftoken.xcodeproj` is generated and gitignored.
-- `App/` — app target: `StatusBar/` (StatusBarController, StatusItemController, RingRenderer, ProviderFactory),
+- `App/` — app target: `StatusBar/` (StatusBarController, StatusItemController, RingRenderer, NumberLabel, ProviderFactory),
   `Popover/`, `Settings/` (AppSettings in UserDefaults, SettingsView).
 - `Packages/LeftokenCore/` — models, `Provider` protocol, adapters (`Providers/`), `RingLayout` (pure arc math), `UsageStore`.
 - Ring geometry/math lives in Core (`RingLayout`, tested); `RingRenderer` only draws it.
@@ -103,7 +105,9 @@ Before implementing any adapter, verify current endpoints/response format agains
 - Notifications (`App/Notifications/NotificationController`): low-limit alerts per window (thresholds 5/10/15/20%
   left, separate for short and weekly) decided by Core `LimitAlertTracker` (once per window, persisted in
   UserDefaults), plus optional reset reminders scheduled at `resetsAt` (`ResetReminder`; 5h and weekly, separate toggles, kept
-  from the last known data even when stale). Low-limit alerts: only fresh data. Demo data never notifies; permission is requested when a setting is turned on. Debug: `--test-notification` posts a sample.
+  from the last known data even when stale; optionally only if ≤20% was left). The body tells what is left of the other
+  limit. Early resets (`ResetReminder.early`) are found by comparing successive fetches; ignored across a plan or
+  Antigravity pool change. Low-limit alerts: only fresh data. Demo data never notifies; permission is requested when a setting is turned on. Debug: `--test-notification` posts a sample.
 - First launch: `App/Onboarding/` welcome window (tool detection via Core `ProviderDetection`, which never reads a
   token: Keychain check is attributes-only, so no prompt). Status items and polling start only after it closes, so
   the Keychain prompt (only with `.keychainAPI`) follows its explanation. `hasCompletedOnboarding` defaults to true for users with existing

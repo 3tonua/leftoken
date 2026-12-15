@@ -167,9 +167,12 @@ struct SettingsView: View {
                 ForEach(AppSettings.alertThresholdChoices, id: \.self) { Text("At \($0)% left").tag(Int?.some($0)) }
             }
             .disabled(!settings.showFiveHourNumber || settings.numberWindow != .short)
-            .help("Show the weekly limit instead of the 5-hour one once the weekly one is this low.")
+            .help("Show the weekly limit instead of the 5-hour one once the weekly one is this low, marked with a small W.")
             Toggle("Show % sign", isOn: $settings.showPercentSign)
                 .disabled(!settings.showFiveHourNumber)
+            Toggle("Show time until reset", isOn: $settings.showResetTime)
+                .disabled(!settings.showFiveHourNumber)
+                .help("In small type under the number, for the limit it shows.")
             Picker(settings.showFiveHourNumber ? "Number colors" : "Ring colors", selection: $settings.ringStyle) {
                 ForEach(RingStyle.allCases) { Text($0.displayName).tag($0) }
             }
@@ -185,6 +188,11 @@ struct SettingsView: View {
             alertPicker("Weekly limit", selection: $settings.weeklyAlertThreshold)
             Toggle("When the 5-hour limit resets", isOn: $settings.notifyOnShortReset)
             Toggle("When the weekly limit resets", isOn: $settings.notifyOnWeeklyReset)
+            Picker("Notify about resets", selection: $settings.notifyOnResetOnlyWhenLow) {
+                Text("Always").tag(false)
+                Text("Only if \(Int(ResetReminder.lowPercent))% or less was left").tag(true)
+            }
+            .disabled(!settings.resetRules.isEnabled)
         } header: {
             Text("Notifications")
         } footer: {

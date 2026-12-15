@@ -26,6 +26,8 @@ enum DemoRenderer {
                 try png(rep).write(to: frames.appendingPathComponent(String(format: "%03d.png", index)))
             }
             try png(StyleSheet.render()).write(to: directory.appendingPathComponent("styles.png"))
+            // Not in the README: the number switched to the weekly limit (small W), with and without the time.
+            try png(StyleSheet.render(StyleSheet.weeklyRows)).write(to: directory.appendingPathComponent("number-weekly.png"))
             // Not in the README: for checking how an expired sign-in reads.
             let expired = await scene.frame(40, failure: .tokenExpired(hint: ClaudeProvider.expiredHint))
             try png(expired).write(to: directory.appendingPathComponent("error-expired.png"))
@@ -332,6 +334,8 @@ private enum StyleSheet {
         var number: Bool
         var iconStyle: IconStyle
         var ringStyle: RingStyle
+        var resetTime = false
+        var weeklySwitch: Int?
     }
 
     static let rows = [
@@ -340,9 +344,17 @@ private enum StyleSheet {
         Row(title: "Monochrome ring", number: false, iconStyle: .monochrome, ringStyle: .monochrome),
         Row(title: "Number, color logos", number: true, iconStyle: .color, ringStyle: .status),
         Row(title: "Monochrome number", number: true, iconStyle: .monochrome, ringStyle: .monochrome),
+        Row(title: "Number, time to reset", number: true, iconStyle: .monochrome, ringStyle: .status, resetTime: true),
     ]
 
-    static func render() -> NSBitmapImageRep {
+    static let weeklyRows = [RingStyle.status, .monochrome].flatMap { style in
+        [false, true].map { time in
+            Row(title: time ? "Weekly, time" : "Weekly", number: true, iconStyle: .monochrome, ringStyle: style,
+                resetTime: time, weeklySwitch: 100)
+        }
+    }
+
+    static func render(_ rows: [Row] = rows) -> NSBitmapImageRep {
         let labelWidth: CGFloat = 150, barWidth: CGFloat = 205, barHeight: CGFloat = 24, gap: CGFloat = 14, pad: CGFloat = 16
         let size = NSSize(width: pad * 2 + labelWidth + (barWidth + gap) * 2 - gap,
                           height: pad * 2 + CGFloat(rows.count) * (barHeight + gap) - gap)
@@ -388,10 +400,20 @@ private enum StyleSheet {
             if row.number {
                 guard let glyph = RingRenderer.glyphImage(provider: id, logo: id.defaultLogo, iconStyle: row.iconStyle, dimmed: false)
                 else { continue }
+                let label = NumberLabel(
+                    window: snapshot.numberWindow(.short, switchToWeeklyAt: row.weeklySwitch),
+                    weeklyMark: snapshot.numberSwitchedToWeekly(.short, switchToWeeklyAt: row.weeklySwitch),
+                    showPercentSign: true, showResetTime: row.resetTime,
+                    iconStyle: row.iconStyle, ringStyle: row.ringStyle, dimmed: false, now: now
+                )
+                if let stacked = label.stackedImage(glyph: glyph) {
+                    DemoRenderer.drawIcon(stacked, x: x, barHeight: rect.height)
+                    x += stacked.size.width + 12
+                    continue
+                }
                 DemoRenderer.drawIcon(glyph, x: x, barHeight: rect.height)
                 x += glyph.size.width + 3
-                let title = StatusItemController.numberTitle(window: snapshot.numberWindow(.short), showPercentSign: true,
-                                                             iconStyle: row.iconStyle, ringStyle: row.ringStyle, dimmed: false)
+                let title = label.title
                 title.draw(at: NSPoint(x: x, y: (rect.height - title.size().height) / 2))
                 x += title.size().width + 12
             } else {

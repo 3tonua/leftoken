@@ -29,3 +29,19 @@ public enum AntigravityPool: String, CaseIterable, Codable, Sendable, Identifiab
         }
     }
 }
+
+/// Missing preferences are a first launch. An empty or obsolete selection needs recovery.
+public struct ProviderSelection: Sendable {
+    public let ids: [ProviderID]
+    public let needsRecovery: Bool
+
+    public init(stored: [String]?) {
+        let valid = ProviderID.allCases.filter { stored?.contains($0.rawValue) == true }
+        needsRecovery = stored != nil && valid.isEmpty
+        ids = valid.isEmpty ? ProviderID.allCases : valid
+    }
+
+    public static func canDisable(_ id: ProviderID, in ids: [ProviderID]) -> Bool {
+        ids.contains { $0 != id }
+    }
+}

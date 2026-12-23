@@ -94,9 +94,14 @@ struct ClaudeCredentialsReader: Sendable {
 
     /// When the credentials last changed (the file's or the Keychain item's modification date), read without
     /// the token, so it never prompts. Claude Code rewrites them when it renews its token. `nil` if unknown.
-    func modificationDate() -> Date? {
+    enum Stamp: Equatable, Sendable {
+        case file(Date)
+        case keychain(Date)
+    }
+
+    func modificationStamp() -> Stamp? {
         if let attributes = try? FileManager.default.attributesOfItem(atPath: credentialsFileURL.path) {
-            return attributes[.modificationDate] as? Date
+            return (attributes[.modificationDate] as? Date).map(Stamp.file)
         }
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
@@ -107,7 +112,7 @@ struct ClaudeCredentialsReader: Sendable {
         var result: CFTypeRef?
         guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
               let attributes = result as? [String: Any] else { return nil }
-        return attributes[kSecAttrModificationDate as String] as? Date
+        return (attributes[kSecAttrModificationDate as String] as? Date).map(Stamp.keychain)
     }
 
     /// `security find-generic-password -w` prints the item's data. It is on the item's access list, so no prompt;

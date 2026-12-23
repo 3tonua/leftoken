@@ -67,3 +67,22 @@ import Testing
         #expect(detection(running: true).detect(.antigravity) == .init(id: .antigravity, isFound: true))
     }
 }
+
+@Suite struct ProviderSelectionTests {
+    @Test func firstLaunch() {
+        #expect(!ProviderSelection(stored: nil).needsRecovery)
+    }
+    @Test func recoverInvalidSelection() {
+        for stored in [[], ["obsolete"]] {
+            let selection = ProviderSelection(stored: stored)
+            #expect(selection.needsRecovery)
+            #expect(!selection.ids.isEmpty)
+        }
+    }
+    @Test func protectLastTool() {
+        let selection = ProviderSelection(stored: ["claude", "claude", "unknown"])
+        #expect(selection.ids == [.claude])
+        #expect(!ProviderSelection.canDisable(.claude, in: selection.ids))
+        #expect(ProviderSelection.canDisable(.claude, in: [.claude, .codex]))
+    }
+}

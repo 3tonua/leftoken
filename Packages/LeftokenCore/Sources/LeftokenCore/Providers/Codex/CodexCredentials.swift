@@ -73,23 +73,25 @@ struct CodexHome: Sendable {
         return try CodexCredentials.parse(data)
     }
 
-    /// Usage endpoint, honoring `chatgpt_base_url` in `config.toml` like Codex itself does.
-    func usageURL() -> URL {
-        let config = try? String(contentsOf: directory.appendingPathComponent("config.toml"), encoding: .utf8)
-        return Self.usageURL(baseURL: config.flatMap(Self.chatGPTBaseURL(fromConfig:)))
+    func usageURL() throws -> URL {
+        let file = directory.appendingPathComponent("config.toml")
+        guard FileManager.default.fileExists(atPath: file.path) else { return try Self.usageURL(baseURL: nil) }
+        guard let config = try? String(contentsOf: file, encoding: .utf8) else {
+            throw ProviderError.unsupportedCodexServer
+        }
+        return try Self.usageURL(baseURL: Self.chatGPTBaseURL(fromConfig: config))
     }
 
-    static func usageURL(baseURL: String?) -> URL {
-        var base = (baseURL?.trimmingCharacters(in: .whitespacesAndNewlines)).flatMap { $0.isEmpty ? nil : $0 }
-            ?? defaultBaseURL
-        while base.hasSuffix("/") { base.removeLast() }
-        if (base.hasPrefix("https://chatgpt.com") || base.hasPrefix("https://chat.openai.com")),
-           !base.contains("/backend-api") {
-            base += "/backend-api"
+    /// Only construct requests from known constants, never from the configured string.
+    static func usageURL(baseURL: String?) throws -> URL {
+        var base = (baseURL ?? defaultBaseURL).trimmingCharacters(in: .whitespacesAndNewlines)
+        if base.hasSuffix("/") { base.removeLast() }
+        for origin in ["https://chatgpt.com", "https://chat.openai.com"] {
+            if base == origin || base == origin + "/backend-api" {
+                return URL(string: origin + "/backend-api/wham/usage")!
+            }
         }
-        // The ChatGPT backend serves `/wham/usage`; Codex-compatible proxies serve `/api/codex/usage`.
-        let path = base.contains("/backend-api") ? "/wham/usage" : "/api/codex/usage"
-        return URL(string: base + path) ?? URL(string: defaultBaseURL + "/wham/usage")!
+        throw ProviderError.unsupportedCodexServer
     }
 
     /// Minimal TOML read of a top-level `chatgpt_base_url = "…"` (before any [table]).
@@ -99,7 +101,9 @@ struct CodexHome: Sendable {
             let trimmed = line.trimmingCharacters(in: .whitespaces)
             if trimmed.hasPrefix("[") { return nil } // tables start; top-level keys are over
             let parts = trimmed.split(separator: "=", maxSplits: 1)
-            guard parts.count == 2, parts[0].trimmingCharacters(in: .whitespaces) == "chatgpt_base_url" else { continue }
+            guard let key = parts.first?.trimmingCharacters(in: .whitespaces),
+                  ["chatgpt_base_url", "'chatgpt_base_url'", "\"chatgpt_base_url\""].contains(key) else { continue }
+            guard parts.count == 2 else { return "" }
             var value = parts[1].trimmingCharacters(in: .whitespaces)
             if value.count >= 2, let first = value.first, first == "\"" || first == "'", value.last == first {
                 value = String(value.dropFirst().dropLast())

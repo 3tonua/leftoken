@@ -29,29 +29,37 @@ public final class UsageStore {
     /// A rate limit is not shown as an error while the last good data is younger than this.
     public static let quietRateLimitAge: TimeInterval = 10 * 60
 
+    @ObservationIgnored private var generations: [ProviderID: UUID] = [:]
+    @ObservationIgnored private var cooldowns: [ProviderID: Date] = [:]
     @ObservationIgnored private var pollTask: Task<Void, Never>?
 
     public init(providers: [any Provider], pollInterval: Duration = .seconds(180)) {
         self.providers = providers
         self.pollInterval = pollInterval
+        for provider in providers { generations[provider.id] = UUID() }
     }
 
     public func state(for id: ProviderID) -> ProviderState {
         states[id] ?? ProviderState()
     }
 
-    /// Replaces the provider list; drops state of providers no longer present.
-    public func setProviders(_ newProviders: [any Provider]) {
-        providers = newProviders
-        let ids = Set(newProviders.map(\.id))
-        states = states.filter { ids.contains($0.key) }
+    /// Only explicitly retained adapters may keep snapshots and finish outstanding requests.
+    public func setProviders(_ replacements: [any Provider], retaining ids: Set<ProviderID> = []) {
+        let replacing = Set(replacements.map(\.id))
+        let retained = providers.filter { ids.contains($0.id) && !replacing.contains($0.id) }
+        let active = Set(retained.map(\.id))
+        states = states.filter { active.contains($0.key) }
+        generations = generations.filter { active.contains($0.key) }
+        for provider in replacements { generations[provider.id] = UUID() }
+        providers = retained + replacements
     }
 
     /// Refreshes every provider; polling uses `.automatic`, a "refresh all" button would use `.user`.
     public func refreshAll(_ trigger: FetchTrigger = .automatic) async {
         await withTaskGroup(of: Void.self) { group in
             for provider in providers {
-                group.addTask { await self.refresh(provider, trigger) }
+                let generation = generations[provider.id]
+                group.addTask { await self.refresh(provider, trigger, generation: generation) }
             }
         }
     }
@@ -59,29 +67,41 @@ public final class UsageStore {
     /// Manual refresh of one provider (popover button): bypasses backoffs.
     public func refresh(_ id: ProviderID, _ trigger: FetchTrigger = .user) async {
         guard let provider = providers.first(where: { $0.id == id }) else { return }
-        await refresh(provider, trigger)
+        await refresh(provider, trigger, generation: generations[id])
     }
 
-    private func refresh(_ provider: any Provider, _ trigger: FetchTrigger) async {
+    private func refresh(_ provider: any Provider, _ trigger: FetchTrigger, generation: UUID?) async {
         let id = provider.id
         var state = self.state(for: id)
+        guard let generation, generations[id] == generation, !state.isRefreshing else { return }
         state.isRefreshing = true
         states[id] = state
 
+        let revision = (provider as? ClaudeProvider)?.credentialRevision
         let result: Result<UsageSnapshot, any Error>
         do {
+            // Keep a server deadline across adapter replacement, including disable and re-enable.
+            if trigger == .automatic, !(provider is MockProvider), let until = cooldowns[id], until > .now,
+               state.snapshot == nil {
+                throw ProviderError.rateLimited(until: until)
+            }
             result = .success(try await provider.fetch(trigger))
         } catch {
             result = .failure(error)
         }
 
         // The provider may have been removed while fetching.
-        guard providers.contains(where: { $0.id == id }) else { return }
+        guard generations[id] == generation else { return }
+        if case .failure(ProviderError.rateLimited(let until)) = result { cooldowns[id] = until }
         state = self.state(for: id)
+        if revision != (provider as? ClaudeProvider)?.credentialRevision {
+            state.snapshot = nil
+        }
         state.isRefreshing = false
         state.lastAttempt = .now
         switch result {
         case .success(let snapshot):
+            if !(provider is MockProvider) { cooldowns[id] = nil }
             state.snapshot = snapshot
             state.lastError = nil
             state.lastErrorHelp = nil
@@ -99,11 +119,16 @@ public final class UsageStore {
         states[id] = state
     }
 
-    public func startPolling() {
+    public func startPolling(immediately: Bool = true) {
         pollTask?.cancel()
         pollTask = Task { [weak self] in
+            var fetchNow = immediately
             while !Task.isCancelled {
-                await self?.refreshAll()
+                if fetchNow {
+                    // Rescheduling the timer must not cancel an in-flight provider request.
+                    await Task { [weak self] in await self?.refreshAll() }.value
+                }
+                fetchNow = true
                 guard let interval = self?.pollInterval else { return }
                 try? await Task.sleep(for: interval)
             }

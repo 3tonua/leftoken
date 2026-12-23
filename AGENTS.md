@@ -48,11 +48,12 @@ Before implementing any adapter, verify current endpoints/response format agains
   or a manual refresh. For agent work, use Security.framework for Keychain access and never use
   `/usr/bin/security` to bypass the prompt. Never refresh Claude Code's token. Leftoken caches it in memory
   and can re-read credentials after a 401 without rotating the refresh token.
+  Invalidate cached credentials when the file or Keychain source or modification date changes.
   429 → back off (Retry-After or 5 min) for automatic polls; manual refresh bypasses. Honest User-Agent works.
 - **Codex** ✅ implemented (`Providers/Codex/`, verified live Dec 2026): `$CODEX_HOME/auth.json` or
   `~/.codex/auth.json` (`tokens.access_token`, `tokens.account_id`; expiry from the JWT `exp`; API-key mode has no
   plan limits) → `GET https://chatgpt.com/backend-api/wham/usage` with `ChatGPT-Account-Id` (base URL from
-  `chatgpt_base_url` in `config.toml`; non-ChatGPT bases use `/api/codex/usage`). `rate_limit.primary_window` /
+  `chatgpt_base_url` in `config.toml`; only HTTPS on `chatgpt.com` and `chat.openai.com` is supported, with no redirects or custom servers). `rate_limit.primary_window` /
   `secondary_window`: `used_percent` (int), `reset_at` (unix s), `reset_after_seconds`, `limit_window_seconds` —
   identify windows by length (18000 = 5h, 604800 = week), not position. `plan_type` → plan name.
   Same rules as Claude: never refresh/rewrite `auth.json`; 401/403 → "open Codex"; shared `FetchBackoff` for 429.

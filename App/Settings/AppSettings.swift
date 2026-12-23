@@ -13,7 +13,7 @@ final class AppSettings {
     static let alertThresholdChoices = [5, 10, 15, 20]
 
     /// Ordered left to right in the menu bar.
-    var enabledProviders: [ProviderID] {
+    private(set) var enabledProviders: [ProviderID] {
         didSet { defaults.set(enabledProviders.map(\.rawValue), forKey: Keys.enabledProviders) }
     }
     /// Number mode: the logo and the 5-hour remaining number instead of the ring.
@@ -103,8 +103,13 @@ final class AppSettings {
         // People who used Leftoken before the welcome window existed already have provider settings.
         hasCompletedOnboarding = defaults.object(forKey: Keys.hasCompletedOnboarding) as? Bool
             ?? (defaults.object(forKey: Keys.enabledProviders) != nil)
-        let stored = defaults.stringArray(forKey: Keys.enabledProviders)?.compactMap(ProviderID.init(rawValue:))
-        enabledProviders = stored ?? ProviderID.allCases
+        let selection = ProviderSelection(stored: defaults.stringArray(forKey: Keys.enabledProviders))
+        enabledProviders = selection.ids
+        if selection.needsRecovery {
+            hasCompletedOnboarding = false
+            defaults.set(selection.ids.map(\.rawValue), forKey: Keys.enabledProviders)
+            defaults.set(false, forKey: Keys.hasCompletedOnboarding)
+        }
         showFiveHourNumber = defaults.object(forKey: Keys.showFiveHourNumber) as? Bool ?? false
         showPercentSign = defaults.object(forKey: Keys.showPercentSign) as? Bool ?? true
         showResetTime = defaults.bool(forKey: Keys.showResetTime)
@@ -145,12 +150,18 @@ final class AppSettings {
 
     func isEnabled(_ id: ProviderID) -> Bool { enabledProviders.contains(id) }
 
+    func selectProviders(_ ids: [ProviderID]) {
+        guard !ids.isEmpty else { return }
+        enabledProviders = ids
+    }
+
     func setEnabled(_ id: ProviderID, _ enabled: Bool) {
         if enabled {
             guard !isEnabled(id), enabledProviders.count < Self.maxProviders else { return }
             // Keep the canonical order regardless of the order they were switched on.
             enabledProviders = ProviderID.allCases.filter { $0 == id || isEnabled($0) }
         } else {
+            guard ProviderSelection.canDisable(id, in: enabledProviders) else { return }
             enabledProviders.removeAll { $0 == id }
         }
     }

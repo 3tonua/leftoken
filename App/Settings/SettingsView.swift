@@ -108,7 +108,9 @@ struct SettingsView: View {
                     get: { settings.isEnabled(id) },
                     set: { settings.setEnabled(id, $0) }
                 ))
-                .disabled(!settings.isEnabled(id) && settings.enabledProviders.count >= AppSettings.maxProviders)
+                .disabled(settings.isEnabled(id)
+                          ? !ProviderSelection.canDisable(id, in: settings.enabledProviders)
+                          : settings.enabledProviders.count >= AppSettings.maxProviders)
             }
             Picker("Refresh every", selection: $settings.pollMinutes) {
                 ForEach(AppSettings.pollIntervalChoices, id: \.self) { Text("\($0) min").tag($0) }
@@ -226,7 +228,7 @@ struct SettingsView: View {
 
     private var privacy: some View {
         Section {
-            Text("Leftoken reads your existing sign-ins locally and only sends them to each tool's own usage endpoint. Nothing is stored or sent anywhere else.")
+            Text("Leftoken reads your existing sign-ins locally and only sends them to each tool's own usage endpoint. Tokens are never saved. Codex requires an official ChatGPT server.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
         }

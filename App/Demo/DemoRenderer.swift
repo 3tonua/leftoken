@@ -226,10 +226,9 @@ private final class DemoScene {
         popover.rootView = UsagePopoverView(id: .claude, store: store, settings: settings, fixedNow: realNow)
 
         // Feed the popover through the real store.
-        store.setProviders([FixedProvider(snapshot: snapshots[0])])
-        await store.refresh(.claude)
-        if let failure {
-            store.setProviders([FailingProvider(error: failure)])
+        store.setProviders([FixedProvider(snapshot: snapshots[0], failure: failure)])
+        await store.refresh(.claude, .automatic)
+        if failure != nil {
             await store.refresh(.claude)
         }
         try? await Task.sleep(for: .milliseconds(40)) // let SwiftUI apply the change
@@ -312,16 +311,14 @@ private final class DemoScene {
     }
 }
 
-private struct FailingProvider: Provider {
-    let error: ProviderError
-    var id: ProviderID { .claude }
-    func fetch(_ trigger: FetchTrigger) async throws -> UsageSnapshot { throw error }
-}
-
 private struct FixedProvider: Provider {
     let snapshot: UsageSnapshot
+    let failure: ProviderError?
     var id: ProviderID { snapshot.provider }
-    func fetch(_ trigger: FetchTrigger) async throws -> UsageSnapshot { snapshot }
+    func fetch(_ trigger: FetchTrigger) async throws -> UsageSnapshot {
+        if trigger == .user, let failure { throw failure }
+        return snapshot
+    }
 }
 
 // MARK: - Styles

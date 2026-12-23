@@ -17,7 +17,7 @@ public final class CodexProvider: Provider {
         """
 
     private let readCredentials: @Sendable () throws -> CodexCredentials
-    private let usageURL: @Sendable () -> URL
+    private let usageURL: @Sendable () throws -> URL
     private let transport: any HTTPTransport
     private let now: @Sendable () -> Date
     private let backoff = FetchBackoff()
@@ -26,15 +26,15 @@ public final class CodexProvider: Provider {
         let home = CodexHome()
         self.init(
             readCredentials: { try home.readCredentials() },
-            usageURL: { home.usageURL() },
-            transport: URLSessionTransport(),
+            usageURL: { try home.usageURL() },
+            transport: URLSessionTransport(allowRedirects: false),
             now: { .now }
         )
     }
 
     init(
         readCredentials: @escaping @Sendable () throws -> CodexCredentials,
-        usageURL: @escaping @Sendable () -> URL,
+        usageURL: @escaping @Sendable () throws -> URL,
         transport: any HTTPTransport,
         now: @escaping @Sendable () -> Date
     ) {
@@ -48,12 +48,13 @@ public final class CodexProvider: Provider {
         let now = now()
         try backoff.check(trigger, now: now)
 
+        let url = try usageURL()
         let credentials = try readCredentials()
         if credentials.isExpired(now: now) {
             throw ProviderError.tokenExpired(hint: Self.expiredHint)
         }
 
-        let (data, response) = try await transport.data(for: Self.request(url: usageURL(), credentials: credentials))
+        let (data, response) = try await transport.data(for: Self.request(url: url, credentials: credentials))
         switch response.statusCode {
         case 200:
             backoff.recordSuccess()
@@ -84,9 +85,10 @@ extension CodexProvider {
     /// Raw response body, for diagnostics (`leftoken-probe`). Never logs the token.
     public static func fetchRawUsage() async throws -> (status: Int, body: Data) {
         let home = CodexHome()
+        let url = try home.usageURL()
         let credentials = try home.readCredentials()
-        let (data, response) = try await URLSessionTransport()
-            .data(for: request(url: home.usageURL(), credentials: credentials))
+        let (data, response) = try await URLSessionTransport(allowRedirects: false)
+            .data(for: request(url: url, credentials: credentials))
         return (response.statusCode, data)
     }
 }

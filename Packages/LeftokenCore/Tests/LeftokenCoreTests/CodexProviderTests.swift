@@ -53,10 +53,9 @@ private func jwt(_ payload: [String: Any]) -> String {
         #expect(standard.directory.path == "/Users/x/.codex")
     }
 
-    @Test func usageURLFollowsConfig() {
-        #expect(CodexHome.usageURL(baseURL: nil).absoluteString == "https://chatgpt.com/backend-api/wham/usage")
-        #expect(CodexHome.usageURL(baseURL: "https://chatgpt.com/").absoluteString == "https://chatgpt.com/backend-api/wham/usage")
-        #expect(CodexHome.usageURL(baseURL: "https://proxy.example/v1").absoluteString == "https://proxy.example/v1/api/codex/usage")
+    @Test func usageURLFollowsConfig() throws {
+        #expect(try CodexHome.usageURL(baseURL: nil).absoluteString == "https://chatgpt.com/backend-api/wham/usage")
+        #expect(try CodexHome.usageURL(baseURL: "https://chatgpt.com/").absoluteString == "https://chatgpt.com/backend-api/wham/usage")
 
         let config = """
         model = "gpt-6"
@@ -162,5 +161,40 @@ private final class FakeTransport: HTTPTransport, @unchecked Sendable {
         #expect(transport.requestCount == 1)
         _ = try await codex.fetch(.user)
         #expect(transport.requestCount == 2)
+    }
+}
+
+extension CodexProviderTests {
+    @Test(arguments: ["https://proxy.example/v1", "http://chatgpt.com", "https://chatgpt.com.example",
+                      "https://chatgpt.com:8443", "https://chatgpt.com/other", "", "https://chatgpt.com?x=1"])
+    func unsupportedServerStopsBeforeCredentials(base: String) async {
+        let transport = FakeTransport([])
+        let codex = CodexProvider(readCredentials: { throw ProviderError.notImplemented },
+                                  usageURL: { try CodexHome.usageURL(baseURL: base) },
+                                  transport: transport, now: { .now })
+        await #expect(throws: ProviderError.unsupportedCodexServer) { try await codex.fetch(.user) }
+        #expect(transport.requestCount == 0)
+    }
+
+    @Test func acceptedChatGPTHosts() throws {
+        for host in ["chatgpt.com", "chat.openai.com"] {
+            for suffix in ["", "/", "/backend-api", "/backend-api/"] {
+                let endpoint = try CodexHome.usageURL(baseURL: "https://\(host)\(suffix)")
+                #expect(endpoint.absoluteString == "https://\(host)/backend-api/wham/usage")
+            }
+        }
+    }
+
+    @Test func redirectIsRejected() async throws {
+        let response = try #require(HTTPURLResponse(url: url, statusCode: 302, httpVersion: nil, headerFields: nil))
+        let session = URLSessionTransport.makeEphemeralSession()
+        defer { session.invalidateAndCancel() }
+        let task = session.dataTask(with: url)
+        let redirect = URLRequest(url: URL(string: "https://example.org")!)
+        let result: URLRequest? = await withCheckedContinuation { continuation in
+            RejectRedirects().urlSession(session, task: task, willPerformHTTPRedirection: response,
+                                         newRequest: redirect) { continuation.resume(returning: $0) }
+        }
+        #expect(result == nil)
     }
 }

@@ -233,7 +233,7 @@ private final class CredentialsSource: @unchecked Sendable {
         let transport = FakeTransport([(200, [:], try fixture("claude-usage"))])
         let now = now
         let claude = ClaudeProvider(readCredentials: { try source.read(allowUI: $0) },
-                                    credentialsModified: { stamp.withLock { $0 } }, transport: transport, now: { now })
+                                    credentialsModified: { .keychain(stamp.withLock { $0 }) }, transport: transport, now: { now })
 
         // Overnight: the token has expired and Claude Code has not been used.
         for _ in 0..<3 {
@@ -258,7 +258,7 @@ private final class CredentialsSource: @unchecked Sendable {
         let transport = FakeTransport([(200, [:], try fixture("claude-usage"))])
         let now = now
         let claude = ClaudeProvider(readCredentials: { try source.read(allowUI: $0) },
-                                    credentialsModified: { stamp.withLock { $0 } }, transport: transport, now: { now })
+                                    credentialsModified: { .keychain(stamp.withLock { $0 }) }, transport: transport, now: { now })
 
         await #expect(throws: ProviderError.keychainDenied) { try await claude.fetch(.automatic) }
         await #expect(throws: ProviderError.keychainDenied) { try await claude.fetch(.automatic) }
@@ -282,5 +282,45 @@ private final class CredentialsSource: @unchecked Sendable {
         let response = HTTPURLResponse(url: ClaudeProvider.usageURL, statusCode: 429, httpVersion: nil,
                                        headerFields: ["Retry-After": "Wed, 15 Jan 2027 08:00:00 GMT"])!
         #expect(FetchBackoff.retryAfter(response, now: now) != nil)
+    }
+}
+
+extension ClaudeProviderTests {
+    @Test(arguments: [0, 1, 2, 3])
+    func changedSignInReplacesValidCache(scenario: Int) async throws {
+        typealias Stamp = ClaudeCredentialsReader.Stamp
+        let now = now
+        let stamp = OSAllocatedUnfairLock<Stamp?>(initialState: scenario == 3 ? nil : .file(now))
+        let source = CredentialsSource(.success(validCredentials))
+        let data = try fixture("claude-usage")
+        let transport = FakeTransport([(200, [:], data), (200, [:], data)])
+        let claude = ClaudeProvider(readCredentials: { try source.read(allowUI: $0) },
+                                    credentialsModified: { stamp.withLock { $0 } }, transport: transport, now: { now })
+        _ = try await claude.fetch(.automatic)
+        var next = validCredentials
+        next.accessToken = "new"
+        source.result = .success(next)
+        stamp.withLock { $0 = [Stamp.file(now + 1), .keychain(now), nil, nil][scenario] }
+        _ = try await claude.fetch(scenario == 3 ? .user : .automatic)
+        #expect(transport.requests.last?.value(forHTTPHeaderField: "Authorization") == "Bearer new")
+        #expect(source.prompts == [true, scenario == 3])
+    }
+
+    @Test @MainActor func lostCredentialsClearOldLimits() async throws {
+        let now = now
+        let stamp = OSAllocatedUnfairLock<ClaudeCredentialsReader.Stamp?>(initialState: .file(now))
+        let source = CredentialsSource(.success(validCredentials))
+        let transport = FakeTransport([(200, [:], try fixture("claude-usage"))])
+        let claude = ClaudeProvider(readCredentials: { try source.read(allowUI: $0) },
+                                    credentialsModified: { stamp.withLock { $0 } }, transport: transport, now: { now })
+        let store = UsageStore(providers: [claude])
+        await store.refreshAll()
+        #expect(store.state(for: .claude).snapshot != nil)
+        stamp.withLock { $0 = nil }
+        source.result = .failure(.notAuthenticated(hint: "Sign in"))
+        await store.refreshAll()
+        #expect(store.state(for: .claude).snapshot == nil)
+        #expect(store.state(for: .claude).isStale)
+        #expect(transport.requestCount == 1)
     }
 }

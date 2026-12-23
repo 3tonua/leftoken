@@ -78,6 +78,10 @@ Leftoken reads your existing sign-ins (for example, Claude Code's token in the K
 **only on your Mac**, and sends them only to that tool's own usage endpoint. It never stores your tokens and never sends them anywhere else.
 It also never refreshes or changes them, so it cannot sign you out of your tools.
 
+As of 0.5.2, Codex requests only go to `https://chatgpt.com` or `https://chat.openai.com` at
+`/backend-api/wham/usage`. Leftoken rejects redirects and custom servers. If you see **Unsupported Codex server**,
+check the top-level `chatgpt_base_url` in Codex’s `config.toml`. Leftoken never edits that file.
+
 Antigravity is read from the app's own local server on `127.0.0.1`, so it only updates while Antigravity is running.
 Leftoken does not use Antigravity's Google sign-in.
 

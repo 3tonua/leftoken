@@ -17,6 +17,7 @@ public protocol Provider: Sendable {
 }
 
 public enum ProviderError: Error, Equatable, Sendable, LocalizedError {
+    case unsupportedCodexServer
     case notImplemented
     /// No credentials found; `hint` tells the user how to sign in.
     case notAuthenticated(hint: String)
@@ -33,6 +34,7 @@ public enum ProviderError: Error, Equatable, Sendable, LocalizedError {
     /// Short title of the problem; `recoverySuggestion` says what to do about it.
     public var errorDescription: String? {
         switch self {
+        case .unsupportedCodexServer: "Unsupported Codex server"
         case .notImplemented: "Not implemented yet"
         case .notAuthenticated: "Not signed in"
         case .keychainDenied: "Keychain access needed"
@@ -54,6 +56,7 @@ public enum ProviderError: Error, Equatable, Sendable, LocalizedError {
         case .notAuthenticated(let hint), .tokenExpired(let hint): hint
         case .keychainDenied: "Click Refresh and choose “Always Allow”."
         case .notRunning(let app): "Open \(app). Its limits update while it runs."
+        case .unsupportedCodexServer: "Leftoken only supports official ChatGPT servers. Check chatgpt_base_url in config.toml."
         case .notImplemented, .rateLimited, .http, .unexpectedResponse: nil
         }
     }
@@ -64,15 +67,26 @@ public protocol HTTPTransport: Sendable {
     func data(for request: URLRequest) async throws -> (Data, HTTPURLResponse)
 }
 
+/// Stop at the first redirect, before a second request can leave the app.
+final class RejectRedirects: NSObject, URLSessionTaskDelegate {
+    func urlSession(_ session: URLSession, task: URLSessionTask,
+                    willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest,
+                    completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
+        completionHandler(nil)
+    }
+}
+
 public struct URLSessionTransport: HTTPTransport {
     private let session: URLSession
+    private let delegate: RejectRedirects?
 
-    public init(session: URLSession = URLSessionTransport.makeEphemeralSession()) {
+    public init(session: URLSession = URLSessionTransport.makeEphemeralSession(), allowRedirects: Bool = true) {
+        delegate = allowRedirects ? nil : RejectRedirects()
         self.session = session
     }
 
     public func data(for request: URLRequest) async throws -> (Data, HTTPURLResponse) {
-        let (data, response) = try await session.data(for: request)
+        let (data, response) = try await session.data(for: request, delegate: delegate)
         guard let http = response as? HTTPURLResponse else {
             throw ProviderError.unexpectedResponse("not an HTTP response")
         }

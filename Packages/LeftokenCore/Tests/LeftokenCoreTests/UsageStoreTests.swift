@@ -177,8 +177,37 @@ private actor PausedProvider: Provider {
         store.setProviders([])
         store.setProviders([MockProvider(id: .codex, latency: .zero)])
         await store.refreshAll()
+        #expect(store.state(for: .codex).snapshot != nil)
+        toggle.fail = false
+        store.setProviders([FlakyProvider(toggle: toggle)])
+        await store.refreshAll()
         #expect(store.state(for: .codex).isStale)
         await store.refresh(.codex)
         #expect(store.state(for: .codex).snapshot != nil)
+    }
+}
+
+extension ProviderReplacementTests {
+    @Test func retainedAdapterCanFinishDuringPoolReplacement() async {
+        let provider = PausedProvider()
+        let store = UsageStore(providers: [provider])
+        let fetch = Task { await store.refreshAll() }
+        while await provider.attempts == 0 { await Task.yield() }
+        store.setProviders([MockProvider(id: .claude)], retaining: [.antigravity])
+        await provider.finish(failing: false)
+        await fetch.value
+        #expect(store.state(for: .antigravity).snapshot != nil)
+        #expect(!store.state(for: .antigravity).isRefreshing)
+    }
+
+    @Test func replacedAdapterCannotRestoreRemovedSnapshot() async {
+        let provider = PausedProvider()
+        let store = UsageStore(providers: [provider])
+        let fetch = Task { await store.refreshAll() }
+        while await provider.attempts == 0 { await Task.yield() }
+        store.setProviders([])
+        await provider.finish(failing: false)
+        await fetch.value
+        #expect(store.states.isEmpty)
     }
 }

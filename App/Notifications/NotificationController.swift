@@ -27,7 +27,6 @@ final class NotificationController: NSObject {
     /// Last successful fetch per tool, kept through errors, to notice early resets.
     @ObservationIgnored private var lastFresh: [ProviderID: UsageSnapshot] = [:]
     @ObservationIgnored private var antigravityPool: AntigravityPool?
-    @ObservationIgnored private var poolChangedAt = Date.distantPast
 
     private static let trackerKey = "limitAlertTracker"
     nonisolated private static let providerKey = "provider"
@@ -114,7 +113,9 @@ final class NotificationController: NSObject {
         // Reset times stay valid when a later fetch fails (Antigravity closed, offline), so a pending reset
         // reminder is kept; low-limit alerts use fresh numbers only.
         var lastKnown: [ProviderID: UsageSnapshot] = [:]
+        let activePool = store.providers.compactMap { ($0 as? AntigravityProvider)?.pool }.first
         for id in ids {
+            guard id != .antigravity || activePool == pool else { continue }
             let state = store.state(for: id)
             // Demo data never notifies.
             guard let snapshot = state.snapshot, !demo else { continue }
@@ -126,8 +127,10 @@ final class NotificationController: NSObject {
             tracker.keep(only: ids.subtracting([.antigravity]))
             handled[.antigravity] = nil
             lastFresh[.antigravity] = nil
-            snapshots[.antigravity] = nil
-            lastKnown[.antigravity] = nil
+            // Clear pending reminders even if they were scheduled by an earlier process.
+            let keys = [true, false].map { ResetReminder.identifier(.antigravity, short: $0) }
+            center.removePendingNotificationRequests(withIdentifiers: keys)
+            for key in keys { scheduledResets[key] = nil }
         }
         tracker.keep(only: ids)
         // New thresholds apply to the current numbers right away.
@@ -139,14 +142,9 @@ final class NotificationController: NSObject {
         handled = snapshots
         saveTracker()
 
-        // The other Antigravity pool has its own limits: a jump between the two is not a reset.
-        if pool != antigravityPool {
-            if antigravityPool != nil { poolChangedAt = .now }
-            antigravityPool = pool
-        }
+        antigravityPool = pool
         for (id, snapshot) in snapshots {
-            if let previous = lastFresh[id], previous != snapshot,
-               id != .antigravity || previous.fetchedAt > poolChangedAt {
+            if let previous = lastFresh[id], previous != snapshot {
                 for reminder in ResetReminder.early(from: previous, to: snapshot, rules: resetRules) { post(reminder) }
             }
             lastFresh[id] = snapshot

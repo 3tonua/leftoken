@@ -45,7 +45,8 @@ public final class UsageStore {
 
     /// Only explicitly retained adapters may keep snapshots and finish outstanding requests.
     public func setProviders(_ replacements: [any Provider], retaining ids: Set<ProviderID> = []) {
-        let retained = providers.filter { ids.contains($0.id) }
+        let replacing = Set(replacements.map(\.id))
+        let retained = providers.filter { ids.contains($0.id) && !replacing.contains($0.id) }
         let active = Set(retained.map(\.id))
         states = states.filter { active.contains($0.key) }
         generations = generations.filter { active.contains($0.key) }
@@ -80,7 +81,8 @@ public final class UsageStore {
         let result: Result<UsageSnapshot, any Error>
         do {
             // Keep a server deadline across adapter replacement, including disable and re-enable.
-            if trigger == .automatic, let until = cooldowns[id], until > .now, state.snapshot == nil {
+            if trigger == .automatic, !(provider is MockProvider), let until = cooldowns[id], until > .now,
+               state.snapshot == nil {
                 throw ProviderError.rateLimited(until: until)
             }
             result = .success(try await provider.fetch(trigger))
@@ -99,7 +101,7 @@ public final class UsageStore {
         state.lastAttempt = .now
         switch result {
         case .success(let snapshot):
-            cooldowns[id] = nil
+            if !(provider is MockProvider) { cooldowns[id] = nil }
             state.snapshot = snapshot
             state.lastError = nil
             state.lastErrorHelp = nil

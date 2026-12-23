@@ -107,7 +107,7 @@ final class NotificationController: NSObject {
         let rules = settings.alertRules
         let resetRules = settings.resetRules
         let pool = settings.antigravityPool
-        let demo = settings.useDemoData
+        let demo = settings.useDemoData || store.providers.contains { $0 is MockProvider }
         let ids = Set(store.providers.map(\.id))
 
         var snapshots: [ProviderID: UsageSnapshot] = [:]
@@ -122,6 +122,13 @@ final class NotificationController: NSObject {
             if !state.isStale { snapshots[id] = snapshot }
         }
 
+        if let previous = antigravityPool, previous != pool {
+            tracker.keep(only: ids.subtracting([.antigravity]))
+            handled[.antigravity] = nil
+            lastFresh[.antigravity] = nil
+            snapshots[.antigravity] = nil
+            lastKnown[.antigravity] = nil
+        }
         tracker.keep(only: ids)
         // New thresholds apply to the current numbers right away.
         if rules != handledRules { handled = [:] }
@@ -144,7 +151,7 @@ final class NotificationController: NSObject {
             }
             lastFresh[id] = snapshot
         }
-        lastFresh = lastFresh.filter { ids.contains($0.key) }
+        lastFresh = lastFresh.filter { lastKnown[$0.key] != nil }
 
         // Reset reminders: one pending notification per tool and window (short, weekly), replaced when the
         // reset time or the text changes.

@@ -90,23 +90,36 @@ final class StatusBarController {
             Task { @MainActor in self?.observeSettings() }
         }
         guard config != appliedConfig else { return }
-        appliedConfig = config
         apply(config)
+        appliedConfig = config
     }
 
     private func apply(_ config: ProviderConfig) {
-        store.pollInterval = .seconds(config.pollMinutes * 60)
-        store.setProviders(config.ids.map { ProviderFactory.make($0, settings: settings) })
-
-        // Re-create all items so the menu bar order always matches settings.
-        // New status items appear to the left of existing ones, so add them right to left.
-        items.values.forEach { $0.remove() }
-        items = [:]
-        for id in config.ids.reversed() {
-            items[id] = StatusItemController(id: id, store: store, settings: settings)
+        let old = appliedConfig
+        var retained = Set(old?.ids ?? []).intersection(config.ids)
+        if old?.useDemoData != config.useDemoData { retained.removeAll() }
+        if old?.antigravityPool != config.antigravityPool { retained.remove(.antigravity) }
+        if old?.claudeKeychainAccess != config.claudeKeychainAccess { retained.remove(.claude) }
+        let added = config.ids.filter { !retained.contains($0) }
+        if !added.isEmpty || old?.ids != config.ids {
+            store.setProviders(added.map { ProviderFactory.make($0, settings: settings) }, retaining: retained)
+        }
+        if old?.ids != config.ids {
+            // Status items appear to the left of existing ones.
+            items.values.forEach { $0.remove() }
+            items = [:]
+            for id in config.ids.reversed() {
+                items[id] = StatusItemController(id: id, store: store, settings: settings)
+            }
         }
         render()
-        store.startPolling()
+        if old?.pollMinutes != config.pollMinutes {
+            store.pollInterval = .seconds(config.pollMinutes * 60)
+            store.startPolling(immediately: false)
+        }
+        for id in added {
+            Task { [store] in await store.refresh(id, .automatic) }
+        }
     }
 
     // MARK: - Store → icons

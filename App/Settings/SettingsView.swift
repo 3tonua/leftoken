@@ -228,7 +228,7 @@ struct SettingsView: View {
 
     private var privacy: some View {
         Section {
-            Text("Leftoken reads your existing sign-ins locally and only sends them to each tool's own usage endpoint. Nothing is stored or sent anywhere else.")
+            Text("Leftoken reads your existing sign-ins locally and only sends them to each tool's own usage endpoint. Tokens are never saved. Codex requires an official ChatGPT server.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
         }

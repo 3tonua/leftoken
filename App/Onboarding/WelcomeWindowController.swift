@@ -19,7 +19,7 @@ final class WelcomeWindowController: NSObject, NSWindowDelegate {
             return
         }
         let view = WelcomeView(settings: settings) { [weak self] providers in
-            settings.enabledProviders = providers
+            settings.selectProviders(providers)
             self?.window?.close()
         }
         let window = NSWindow(contentViewController: NSHostingController(rootView: view))

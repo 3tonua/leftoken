@@ -9,6 +9,7 @@ final class StatusBarController {
     private let settings: AppSettings
     private let store: UsageStore
     private var items: [ProviderID: StatusItemController] = [:]
+    var hasVisibleItems: Bool { items.values.contains { $0.isVisible } }
     private var redrawTimer: Timer?
     private let pathMonitor = NWPathMonitor()
     private var isOnline = true

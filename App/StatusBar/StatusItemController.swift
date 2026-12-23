@@ -7,6 +7,7 @@ import SwiftUI
 final class StatusItemController: NSObject {
     let id: ProviderID
     private let item: NSStatusItem
+    var isVisible: Bool { item.isVisible }
     private let popover = NSPopover()
     private let store: UsageStore
 

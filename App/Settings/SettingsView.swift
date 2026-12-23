@@ -108,7 +108,9 @@ struct SettingsView: View {
                     get: { settings.isEnabled(id) },
                     set: { settings.setEnabled(id, $0) }
                 ))
-                .disabled(!settings.isEnabled(id) && settings.enabledProviders.count >= AppSettings.maxProviders)
+                .disabled(settings.isEnabled(id)
+                          ? !ProviderSelection.canDisable(id, in: settings.enabledProviders)
+                          : settings.enabledProviders.count >= AppSettings.maxProviders)
             }
             Picker("Refresh every", selection: $settings.pollMinutes) {
                 ForEach(AppSettings.pollIntervalChoices, id: \.self) { Text("\($0) min").tag($0) }

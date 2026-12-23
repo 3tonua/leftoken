@@ -83,7 +83,8 @@ As of 0.5.2, Codex requests only go to `https://chatgpt.com` or `https://chat.op
 check the top-level `chatgpt_base_url` in Codex’s `config.toml`. Leftoken never edits that file.
 
 Antigravity is read from the app's own local server on `127.0.0.1`, so it only updates while Antigravity is running.
-Leftoken does not use Antigravity's Google sign-in.
+Leftoken tries HTTPS first and supports local HTTP on versions such as 2.42 when TLS fails.
+It never follows redirects for these requests or uses Antigravity's Google sign-in.
 
 Claude Code keeps its token in the "Claude Code-credentials" Keychain item. By default Leftoken reads it the way
 Claude Code itself does, with the system `security` tool, so there is no password prompt, also after Claude Code

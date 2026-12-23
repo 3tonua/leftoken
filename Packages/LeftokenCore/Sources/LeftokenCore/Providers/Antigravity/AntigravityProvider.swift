@@ -21,8 +21,13 @@ public final class AntigravityProvider: Provider {
     private let transport: any HTTPTransport
     private let now: @Sendable () -> Date
 
-    /// The port that answered last time, per server process; avoids probing every port on each poll.
-    private let workingPort = OSAllocatedUnfairLock<(pid: pid_t, port: Int)?>(initialState: nil)
+    struct Endpoint: Equatable, Sendable {
+        enum Scheme: String, Sendable { case https, http }
+        let scheme: Scheme
+        let port: Int
+    }
+
+    private let workingEndpoint = OSAllocatedUnfairLock<(pid: pid_t, endpoint: Endpoint)?>(initialState: nil)
 
     public convenience init(pool: AntigravityPool) {
         self.init(pool: pool, locate: { try AntigravityServer.locate() }, transport: LocalhostTransport(), now: { .now })
@@ -43,37 +48,51 @@ public final class AntigravityProvider: Provider {
     public func fetch(_ trigger: FetchTrigger) async throws -> UsageSnapshot {
         let now = now()
         let server = try locate()
-        let (port, summaryData) = try await call("RetrieveUserQuotaSummary", body: ["forceRefresh": false], on: server)
-        let summary = try AntigravityQuotaSummary.decode(summaryData)
-        // Plan name is nice-to-have; ignore failures.
-        let plan = (try? await call("GetUserStatus", body: Self.metadataBody, on: server, ports: [port]))
-            .flatMap { AntigravityUserStatus.planName($0.1) }
+        let result = try await call("RetrieveUserQuotaSummary", on: server)
+        guard result.status == 200 else { throw ProviderError.http(status: result.status) }
+        let summary = try AntigravityQuotaSummary.decode(result.data)
+        workingEndpoint.withLock { $0 = (server.pid, result.endpoint) }
+
+        // The plan is optional and must come from the same endpoint as the quotas.
+        let status = try? await call("GetUserStatus", on: server, only: result.endpoint)
+        let plan = status.flatMap { $0.status == 200 ? AntigravityUserStatus.planName($0.data) : nil }
         return try summary.snapshot(pool: pool, planName: plan, fetchedAt: now)
     }
 
-    /// POSTs to the first port that answers with HTTP 200, starting with the one that worked before.
-    private func call(
-        _ method: String,
-        body: [String: Any],
-        on server: AntigravityServer,
-        ports: [Int]? = nil
-    ) async throws -> (port: Int, data: Data) {
-        let remembered = workingPort.withLock { $0?.pid == server.pid ? $0?.port : nil }
-        var candidates = ports ?? server.ports
-        if let remembered, let index = candidates.firstIndex(of: remembered) {
-            candidates.insert(candidates.remove(at: index), at: 0)
+    private typealias Result = (endpoint: Endpoint, status: Int, data: Data)
+
+    private func call(_ method: String, on server: AntigravityServer, only: Endpoint? = nil) async throws -> Result {
+        let remembered = workingEndpoint.withLock { $0?.pid == server.pid ? $0?.endpoint : nil }
+        var candidates = server.ports.map { Endpoint(scheme: .https, port: $0) }
+        if let only {
+            candidates = [only]
+        } else if let remembered, server.ports.contains(remembered.port) {
+            candidates.removeAll { $0 == remembered }
+            candidates.insert(remembered, at: 0)
         }
-        var lastStatus: Int?
-        for port in candidates {
-            let request = Self.request(method, body: body, port: port, csrfToken: server.csrfToken)
-            guard let (data, response) = try? await transport.data(for: request) else { continue }
-            if response.statusCode == 200 {
-                workingPort.withLock { $0 = (server.pid, port) }
-                return (port, data)
+
+        let body = method == "RetrieveUserQuotaSummary" ? ["forceRefresh": false] : Self.metadataBody
+        var last: Result?
+        while !candidates.isEmpty {
+            try Task.checkCancellation()
+            let endpoint = candidates.removeFirst()
+            let request = Self.request(method, body: body, endpoint: endpoint, csrfToken: server.csrfToken)
+            do {
+                let (data, response) = try await transport.data(for: request)
+                let result: Result = (endpoint, response.statusCode, data)
+                if result.status == 200 { return result }
+                last = result
+            } catch let error as URLError where error.code == .secureConnectionFailed {
+                // Antigravity 2.42 may serve plain HTTP. Prefer all HTTPS ports first.
+                let fallback = Endpoint(scheme: .http, port: endpoint.port)
+                if only == nil, endpoint.scheme == .https, fallback != remembered {
+                    candidates.append(fallback)
+                }
+            } catch {
+                try Task.checkCancellation()
             }
-            lastStatus = response.statusCode
         }
-        if let lastStatus { throw ProviderError.http(status: lastStatus) }
+        if let last { return last }
         throw ProviderError.unexpectedResponse("Antigravity's local server did not answer")
     }
 
@@ -81,8 +100,8 @@ public final class AntigravityProvider: Provider {
         "metadata": ["ideName": "antigravity", "extensionName": "antigravity", "ideVersion": "unknown", "locale": "en"],
     ] }
 
-    static func request(_ method: String, body: [String: Any], port: Int, csrfToken: String) -> URLRequest {
-        var request = URLRequest(url: URL(string: "https://127.0.0.1:\(port)\(servicePath)\(method)")!)
+    static func request(_ method: String, body: [String: Any], endpoint: Endpoint, csrfToken: String) -> URLRequest {
+        var request = URLRequest(url: URL(string: "\(endpoint.scheme.rawValue)://127.0.0.1:\(endpoint.port)\(servicePath)\(method)")!)
         request.httpMethod = "POST"
         request.httpBody = try? JSONSerialization.data(withJSONObject: body)
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -97,16 +116,7 @@ extension AntigravityProvider {
     /// Raw response bodies, for diagnostics (`leftoken-probe`). Never prints the token.
     public static func fetchRaw(_ method: String) async throws -> (status: Int, body: Data) {
         let server = try AntigravityServer.locate()
-        let body = method == "RetrieveUserQuotaSummary" ? ["forceRefresh": false] : metadataBody
-        let transport = LocalhostTransport()
-        var last: (Int, Data)?
-        for port in server.ports {
-            guard let (data, response) = try? await transport.data(
-                for: request(method, body: body, port: port, csrfToken: server.csrfToken)) else { continue }
-            if response.statusCode == 200 { return (200, data) }
-            last = (response.statusCode, data)
-        }
-        guard let last else { throw ProviderError.unexpectedResponse("no port answered") }
-        return last
+        let result = try await AntigravityProvider(pool: .gemini).call(method, on: server)
+        return (result.status, result.data)
     }
 }

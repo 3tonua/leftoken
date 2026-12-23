@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import os
 @testable import LeftokenCore
 
 private func fixture(_ name: String) throws -> Data {
@@ -109,15 +110,22 @@ private func fixture(_ name: String) throws -> Data {
 private final class PortTransport: HTTPTransport, @unchecked Sendable {
     private let lock = NSLock()
     private let answers: [Int: (Int, Data)]
+    private let httpOnly: Set<Int>
+    private(set) var schemes: [String] = []
     private(set) var tried: [Int] = []
     private(set) var tokens: [String?] = []
-    init(_ answers: [Int: (Int, Data)]) { self.answers = answers }
+    init(_ answers: [Int: (Int, Data)], httpOnly: Set<Int> = []) {
+        self.answers = answers
+        self.httpOnly = httpOnly
+    }
     func data(for request: URLRequest) async throws -> (Data, HTTPURLResponse) {
         let port = request.url!.port!
         lock.withLock {
+            schemes.append(request.url!.scheme!)
             tried.append(port)
             tokens.append(request.value(forHTTPHeaderField: "X-Codeium-Csrf-Token"))
         }
+        if httpOnly.contains(port), request.url?.scheme == "https" { throw URLError(.secureConnectionFailed) }
         guard let (status, body) = answers[port] else { throw URLError(.cannotConnectToHost) }
         return (body, HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!)
     }
@@ -142,6 +150,47 @@ private final class PortTransport: HTTPTransport, @unchecked Sendable {
         #expect(transport.tried[before] == 3000) // remembered port first
     }
 
+    @Test func remembersHTTPForPlanAndNextFetchUntilProcessChanges() async throws {
+        let summary = try fixture("antigravity-quota-summary")
+        let transport = PortTransport([2000: (200, summary)], httpOnly: [2000])
+        let current = OSAllocatedUnfairLock(initialState: server)
+        let provider = AntigravityProvider(pool: .gemini, locate: { current.withLock { $0 } },
+                                           transport: transport, now: { .now })
+
+        let snapshot = try await provider.fetch(.automatic)
+        #expect(snapshot.windows.count == 2)
+        #expect(transport.tried == [1000, 2000, 3000, 2000, 2000])
+        #expect(transport.schemes == ["https", "https", "https", "http", "http"])
+        _ = try await provider.fetch(.user)
+        #expect(transport.tried.dropFirst(5) == [2000, 2000])
+        #expect(transport.schemes.dropFirst(5) == ["http", "http"])
+        #expect(transport.tokens.allSatisfy { $0 == "csrf" })
+
+        current.withLock { $0.pid += 1 }
+        _ = try await provider.fetch(.automatic)
+        #expect(transport.schemes[7] == "https")
+        #expect(transport.tried[7] == 1000)
+    }
+
+    @Test func prefersWorkingHTTPSOverHTTPFallback() async throws {
+        let summary = try fixture("antigravity-quota-summary")
+        let transport = PortTransport([1000: (200, summary), 2000: (200, summary)], httpOnly: [1000])
+        let server = server
+        let provider = AntigravityProvider(pool: .gemini, locate: { server }, transport: transport, now: { .now })
+        _ = try await provider.fetch(.automatic)
+        #expect(transport.tried == [1000, 2000, 2000])
+        #expect(transport.schemes == ["https", "https", "https"])
+    }
+
+    @Test(arguments: [401, 307])
+    func httpStatusDoesNotTriggerDowngrade(status: Int) async {
+        let transport = PortTransport([1000: (status, Data())])
+        let server = server
+        let provider = AntigravityProvider(pool: .gemini, locate: { server }, transport: transport, now: { .now })
+        await #expect(throws: ProviderError.http(status: status)) { try await provider.fetch(.user) }
+        #expect(transport.schemes == ["https", "https", "https"])
+    }
+
     @Test func notRunning() async {
         let provider = AntigravityProvider(pool: .gemini, locate: { throw ProviderError.notRunning("Antigravity") },
                                            transport: PortTransport([:]), now: { .now })
@@ -151,16 +200,17 @@ private final class PortTransport: HTTPTransport, @unchecked Sendable {
     }
 
     @Test func requestShape() throws {
-        let request = AntigravityProvider.request("RetrieveUserQuotaSummary", body: ["forceRefresh": false], port: 5, csrfToken: "t")
+        let request = AntigravityProvider.request("RetrieveUserQuotaSummary", body: ["forceRefresh": false], endpoint: .init(scheme: .https, port: 5), csrfToken: "t")
         #expect(request.url?.absoluteString == "https://127.0.0.1:5/exa.language_server_pb.LanguageServerService/RetrieveUserQuotaSummary")
         #expect(request.httpMethod == "POST")
         #expect(request.value(forHTTPHeaderField: "Connect-Protocol-Version") == "1")
         #expect(request.value(forHTTPHeaderField: "X-Codeium-Csrf-Token") == "t")
     }
 
-    @Test func localhostTransportRefusesOtherHosts() async {
+    @Test(arguments: ["https://example.com/", "http://example.com/", "http://localhost/", "ftp://127.0.0.1/"])
+    func localhostTransportRefusesOtherHostsAndSchemes(url: String) async {
         await #expect(throws: ProviderError.self) {
-            try await LocalhostTransport().data(for: URLRequest(url: URL(string: "https://example.com/")!))
+            try await LocalhostTransport().data(for: URLRequest(url: URL(string: url)!))
         }
     }
 }

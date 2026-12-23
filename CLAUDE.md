@@ -62,13 +62,14 @@ Before implementing any adapter, verify current endpoints/response format agains
   `secondary_window`: `used_percent` (int), `reset_at` (unix s), `reset_after_seconds`, `limit_window_seconds` —
   identify windows by length (18000 = 5h, 604800 = week), not position. `plan_type` → plan name.
   Same rules as Claude: never refresh/rewrite `auth.json`; 401/403 → "open Codex"; shared `FetchBackoff` for 429.
-- **Antigravity** ✅ implemented (`Providers/Antigravity/`, verified live Dec 2026, app 2.39):
+- **Antigravity** ✅ implemented (`Providers/Antigravity/`, verified live Dec 2026, apps 2.39 and 2.42):
   find the current user's `…/Antigravity.app/Contents/Resources/bin/language_server` (older: `language_server_macos_arm`)
   via libproc (`DarwinProcesses`, no ps/lsof). CSRF token: argv `--csrf_token`, else env
   `ANTIGRAVITY_SERVER_CSRF_TOKEN` (current builds; read via KERN_PROCARGS2). Try each listening TCP port:
-  `POST https://127.0.0.1:{port}/exa.language_server_pb.LanguageServerService/RetrieveUserQuotaSummary`
+  `POST {scheme}://127.0.0.1:{port}/exa.language_server_pb.LanguageServerService/RetrieveUserQuotaSummary`
   body `{"forceRefresh": false}`, headers `Connect-Protocol-Version: 1`, `X-Codeium-Csrf-Token`; remember the
-  working port. Self-signed cert is trusted for 127.0.0.1 only (`LocalhostTransport`). Response `response.groups[]`:
+  working scheme and port per PID. Try HTTPS first, then HTTP on ports where TLS failed (2.42).
+  Never follow redirects. Self-signed cert is trusted for 127.0.0.1 only (`LocalhostTransport`). Response `response.groups[]`:
   "Gemini Models" (`gemini-5h`, `gemini-weekly`) and "Claude and GPT models" (`3p-5h`, `3p-weekly`), each bucket
   `remainingFraction` 0…1, `resetTime` (absent when untouched), `window` "5h"/"weekly". Pool setting picks the group.
   Plan name from `GetUserStatus` (optional). Not running → `.notRunning`, last data stays dimmed.

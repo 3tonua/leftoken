@@ -68,29 +68,32 @@ struct AntigravityServer: Sendable, Equatable {
     }
 }
 
-/// HTTPS to the local language server, which uses a self-signed certificate.
+/// Loopback only, without proxies or redirects. Older servers use self-signed HTTPS.
 /// The certificate is accepted only for 127.0.0.1, never for any other host.
-final class LocalhostTransport: NSObject, HTTPTransport, URLSessionDelegate, @unchecked Sendable {
-    private lazy var session: URLSession = {
+final class LocalhostTransport: HTTPTransport {
+    private let transport: URLSessionTransport
+
+    init() {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.urlCache = nil
+        configuration.connectionProxyDictionary = [:]
+        configuration.httpCookieStorage = nil
         configuration.timeoutIntervalForRequest = 4
         configuration.timeoutIntervalForResource = 10
         configuration.waitsForConnectivity = false
-        return URLSession(configuration: configuration, delegate: self, delegateQueue: nil)
-    }()
-
-    func data(for request: URLRequest) async throws -> (Data, HTTPURLResponse) {
-        guard request.url?.host == "127.0.0.1" else {
-            throw ProviderError.unexpectedResponse("refusing non-local request")
-        }
-        let (data, response) = try await session.data(for: request)
-        guard let http = response as? HTTPURLResponse else {
-            throw ProviderError.unexpectedResponse("not an HTTP response")
-        }
-        return (data, http)
+        let session = URLSession(configuration: configuration, delegate: LocalhostTrust(), delegateQueue: nil)
+        transport = URLSessionTransport(session: session, allowRedirects: false)
     }
 
+    func data(for request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        guard let url = request.url, url.host == "127.0.0.1", url.scheme == "https" || url.scheme == "http" else {
+            throw ProviderError.unexpectedResponse("refusing non-local request")
+        }
+        return try await transport.data(for: request)
+    }
+}
+
+private final class LocalhostTrust: NSObject, URLSessionDelegate {
     func urlSession(
         _ session: URLSession,
         didReceive challenge: URLAuthenticationChallenge

@@ -76,6 +76,7 @@ public final class UsageStore {
         state.isRefreshing = true
         states[id] = state
 
+        let revision = (provider as? ClaudeProvider)?.credentialRevision
         let result: Result<UsageSnapshot, any Error>
         do {
             // Keep a server deadline across adapter replacement, including disable and re-enable.
@@ -91,6 +92,9 @@ public final class UsageStore {
         guard generations[id] == generation else { return }
         if case .failure(ProviderError.rateLimited(let until)) = result { cooldowns[id] = until }
         state = self.state(for: id)
+        if revision != (provider as? ClaudeProvider)?.credentialRevision {
+            state.snapshot = nil
+        }
         state.isRefreshing = false
         state.lastAttempt = .now
         switch result {

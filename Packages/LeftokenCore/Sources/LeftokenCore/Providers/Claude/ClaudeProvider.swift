@@ -21,7 +21,7 @@ public final class ClaudeProvider: Provider {
     /// `allowUI`: whether the Keychain may show its access prompt.
     private let readCredentials: @Sendable (_ allowUI: Bool) throws -> ClaudeCredentials
     /// When Claude Code last wrote its credentials, read without the token (never prompts).
-    private let credentialsModified: @Sendable () -> Date?
+    private let credentialsModified: @Sendable () -> ClaudeCredentialsReader.Stamp?
     private let transport: any HTTPTransport
     private let now: @Sendable () -> Date
     /// After a denied Keychain prompt or a 429, automatic polls stay quiet until the user asks.
@@ -33,15 +33,19 @@ public final class ClaudeProvider: Provider {
         /// The first read after launch may prompt even when automatic (the welcome window explains it).
         var hasRead = false
         /// `credentialsModified` at the last read. A newer one means Claude Code renewed its token since.
-        var readStamp: Date?
+        var readStamp: ClaudeCredentialsReader.Stamp?
     }
+    // A failed fetch after a sign-in change must not expose the previous account's snapshot.
+    private let revision = OSAllocatedUnfairLock(initialState: UUID())
+    var credentialRevision: UUID { revision.withLock { $0 } }
+
     private let cache = OSAllocatedUnfairLock(initialState: CacheState())
 
     public convenience init(keychainAccess: ClaudeKeychainAccess = .securityTool) {
         let reader = ClaudeCredentialsReader(keychainAccess: keychainAccess)
         self.init(
             readCredentials: { try reader.read(allowUI: $0) },
-            credentialsModified: { reader.modificationDate() },
+            credentialsModified: { reader.modificationStamp() },
             transport: URLSessionTransport(),
             now: { .now }
         )
@@ -49,7 +53,7 @@ public final class ClaudeProvider: Provider {
 
     init(
         readCredentials: @escaping @Sendable (_ allowUI: Bool) throws -> ClaudeCredentials,
-        credentialsModified: @escaping @Sendable () -> Date? = { nil },
+        credentialsModified: @escaping @Sendable () -> ClaudeCredentialsReader.Stamp? = { nil },
         transport: any HTTPTransport,
         now: @escaping @Sendable () -> Date
     ) {
@@ -65,13 +69,27 @@ public final class ClaudeProvider: Provider {
         // even after a denied read. Until then, an expired token is not read again for nothing.
         let stamp = credentialsModified()
         let (hasRead, readStamp) = cache.withLock { ($0.hasRead, $0.readStamp) }
-        let renewedSinceRead = hasRead && stamp != nil && stamp != readStamp
-        if renewedSinceRead { backoff.recordAccessGranted() }
+        let renewedSinceRead = hasRead && stamp != readStamp
+        if renewedSinceRead {
+            cache.withLock { $0.credentials = nil }
+            revision.withLock { $0 = UUID() }
+            backoff.recordAccessGranted()
+        }
         try backoff.check(trigger, now: now)
 
         var fromCache = true
         var credentials: ClaudeCredentials
-        if let cached = cache.withLock({ $0.credentials }), !cached.isExpired(now: now) {
+        if trigger == .user, stamp == nil, let previous = cache.withLock({ $0.credentials }) {
+            cache.withLock { $0.credentials = nil }
+            do {
+                credentials = try readFresh(trigger, stamp: stamp)
+            } catch {
+                revision.withLock { $0 = UUID() }
+                throw error
+            }
+            if previous.accessToken != credentials.accessToken { revision.withLock { $0 = UUID() } }
+            fromCache = false
+        } else if let cached = cache.withLock({ $0.credentials }), !cached.isExpired(now: now) {
             credentials = cached
         } else if let cached = cache.withLock({ $0.credentials }), trigger == .automatic, stamp != nil,
                   !renewedSinceRead {
@@ -88,6 +106,7 @@ public final class ClaudeProvider: Provider {
         if response.statusCode == 401, fromCache {
             // Claude Code may have renewed the token since it was cached: read it again and retry once.
             cache.withLock { $0.credentials = nil }
+            revision.withLock { $0 = UUID() }
             let fresh = try readFresh(trigger, stamp: credentialsModified())
             if fresh.accessToken != credentials.accessToken, !fresh.isExpired(now: now) {
                 credentials = fresh
@@ -110,7 +129,7 @@ public final class ClaudeProvider: Provider {
 
     /// Reads the credentials, prompting for Keychain access only when the user asked (or on the first read).
     /// `stamp`: `credentialsModified()` taken before the read.
-    private func readFresh(_ trigger: FetchTrigger, stamp: Date?) throws -> ClaudeCredentials {
+    private func readFresh(_ trigger: FetchTrigger, stamp: ClaudeCredentialsReader.Stamp?) throws -> ClaudeCredentials {
         let allowUI = trigger == .user || !cache.withLock { $0.hasRead }
         do {
             let credentials = try readCredentials(allowUI)

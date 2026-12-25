@@ -10,6 +10,7 @@ struct ClaudeCredentials: Sendable, Equatable {
     var expiresAt: Date?
     var subscriptionType: String?
     var rateLimitTier: String?
+    var historyAccount: HistoryAccount?
 
     func isExpired(now: Date) -> Bool {
         guard let expiresAt else { return false } // unknown → let the server decide
@@ -77,6 +78,25 @@ struct ClaudeCredentialsReader: Sendable {
 
     /// `allowUI: false` never shows the Keychain prompt: a read that would need it fails with `.keychainDenied`.
     func read(allowUI: Bool = true) throws -> ClaudeCredentials {
+        var credentials = try readSignIn(allowUI: allowUI)
+        credentials.historyAccount = historyAccount()
+        return credentials
+    }
+
+    /// Claude Code keeps the stable account and organization UUIDs outside the rotating OAuth entry.
+    private func historyAccount() -> HistoryAccount? {
+        struct Config: Decodable {
+            struct Account: Decodable { let accountUuid: String; let organizationUuid: String? }
+            let oauthAccount: Account
+        }
+        let base = environment["CLAUDE_CONFIG_DIR"].map { URL(fileURLWithPath: $0, isDirectory: true) } ?? homeDirectory
+        guard let data = try? Data(contentsOf: base.appendingPathComponent(".claude.json")),
+              let account = try? JSONDecoder().decode(Config.self, from: data).oauthAccount,
+              !account.accountUuid.isEmpty else { return nil }
+        return HistoryAccount(account.accountUuid + ":" + (account.organizationUuid ?? ""))
+    }
+
+    private func readSignIn(allowUI: Bool) throws -> ClaudeCredentials {
         if let data = try? Data(contentsOf: credentialsFileURL) {
             return try ClaudeCredentials.parse(data)
         }

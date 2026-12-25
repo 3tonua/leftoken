@@ -139,17 +139,24 @@ public struct ResetReminder: Equatable, Sendable {
                              body: body(after: window.kind, in: snapshot, at: resetsAt))
     }
 
+    /// Shared by reminders and history. Notification preferences only affect delivery.
+    static func isEarlyReset(previousRemaining: Double, previousReset: Date?,
+                             currentRemaining: Double, fetchedAt: Date) -> Bool {
+        guard let previousReset, previousReset.timeIntervalSince(fetchedAt) > 120 else { return false }
+        return currentRemaining >= 90 && currentRemaining - previousRemaining >= 10
+    }
+
     /// Limits that are (nearly) full again although their reset was still ahead. Small corrections by the
     /// provider don't count, nor does a reset only moments away, which the scheduled reminder covers.
     public static func early(
         from previous: UsageSnapshot, to current: UsageSnapshot, rules: ResetReminderRules
     ) -> [ResetReminder] {
-        // Another plan most likely means another account.
-        guard previous.provider == current.provider, previous.planName == current.planName else { return [] }
+        guard previous.provider == current.provider, previous.planName == current.planName,
+              previous.historyAccount == current.historyAccount else { return [] }
         return current.windows.compactMap { window in
             guard let old = previous.window(window.kind), rules.allows(old),
-                  let resetsAt = old.resetsAt, resetsAt.timeIntervalSince(current.fetchedAt) > 120,
-                  window.remainingPercent >= 90, window.remainingPercent - old.remainingPercent >= 10
+                  isEarlyReset(previousRemaining: old.remainingPercent, previousReset: old.resetsAt,
+                               currentRemaining: window.remainingPercent, fetchedAt: current.fetchedAt)
             else { return nil }
             return ResetReminder(provider: current.provider, kind: window.kind, date: nil,
                                  body: body(after: window.kind, in: current, at: current.fetchedAt))

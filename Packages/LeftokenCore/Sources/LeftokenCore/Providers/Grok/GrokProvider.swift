@@ -37,7 +37,7 @@ public final class GrokProvider: Provider {
             ?? (try? Date.ISO8601FormatStyle().parse(value))
     }
 
-    private func request(now: Date) throws -> URLRequest {
+    private func request(now: Date) throws -> (request: URLRequest, account: HistoryAccount?) {
         guard let data = try? Data(contentsOf: file),
               let entries = try? JSONDecoder().decode([String: Login].self, from: data) else {
             throw ProviderError.notAuthenticated(hint: Self.signInHint)
@@ -61,17 +61,20 @@ public final class GrokProvider: Provider {
         request.setValue("xai-grok-cli", forHTTPHeaderField: "x-xai-token-auth")
         request.setValue(AppInfo.userAgent, forHTTPHeaderField: "User-Agent")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
-        return request
+        return (request, HistoryAccount(login.user_id))
     }
 
     public func fetch(_ trigger: FetchTrigger) async throws -> UsageSnapshot {
         let now = Date.now
         try backoff.check(trigger, now: now)
-        let (body, response) = try await transport.data(for: request(now: now))
+        let login = try request(now: now)
+        let (body, response) = try await transport.data(for: login.request)
         switch response.statusCode {
         case 200:
             backoff.recordSuccess()
-            return try Self.snapshot(body, now: .now)
+            var snapshot = try Self.snapshot(body, now: .now)
+            snapshot.historyAccount = login.account
+            return snapshot
         case 401, 403: throw ProviderError.tokenExpired(hint: Self.signInHint)
         case 429: throw backoff.recordRateLimit(response, now: now)
         default: throw ProviderError.http(status: response.statusCode)
@@ -80,7 +83,7 @@ public final class GrokProvider: Provider {
 
     public static func fetchRawUsage() async throws -> (status: Int, body: Data) {
         let provider = GrokProvider()
-        let (body, response) = try await provider.transport.data(for: provider.request(now: .now))
+        let (body, response) = try await provider.transport.data(for: provider.request(now: .now).request)
         return (response.statusCode, body)
     }
 

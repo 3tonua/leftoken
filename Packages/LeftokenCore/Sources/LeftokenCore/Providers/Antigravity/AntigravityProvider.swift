@@ -55,8 +55,14 @@ public final class AntigravityProvider: Provider {
 
         // The plan is optional and must come from the same endpoint as the quotas.
         let status = try? await call("GetUserStatus", on: server, only: result.endpoint)
-        let plan = status.flatMap { $0.status == 200 ? AntigravityUserStatus.planName($0.data) : nil }
-        return try summary.snapshot(pool: pool, planName: plan, fetchedAt: now)
+        let data = status.flatMap { $0.status == 200 ? $0.data : nil }
+        let plan = data.flatMap(AntigravityUserStatus.planName)
+        var snapshot = try summary.snapshot(pool: pool, planName: plan, fetchedAt: now)
+        if let data, let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+           let user = root["userStatus"] as? [String: Any] {
+            snapshot.historyAccount = HistoryAccount(user["email"] as? String)
+        }
+        return snapshot
     }
 
     private typealias Result = (endpoint: Endpoint, status: Int, data: Data)

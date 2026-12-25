@@ -1,4 +1,5 @@
 import Foundation
+import os
 import Testing
 @testable import LeftokenCore
 
@@ -121,6 +122,66 @@ private final class FakeTransport: HTTPTransport, @unchecked Sendable {
     private func provider(_ credentials: CodexCredentials, _ transport: FakeTransport) -> CodexProvider {
         let now = now, url = url
         return CodexProvider(readCredentials: { credentials }, usageURL: { url }, transport: transport, now: { now })
+    }
+
+    @MainActor @Test(arguments: [true, false])
+    func restoredHistoryRequiresSameAccount(same: Bool) async throws {
+        let suite = UUID().uuidString
+        let prefs = try #require(UserDefaults(suiteName: suite))
+        defer { prefs.removePersistentDomain(forName: suite) }
+        let start = now
+        func launch(_ id: String, used: Int, at time: Date) throws -> UsageStore {
+            let json = String(decoding: try fixture("codex-usage"), as: UTF8.self)
+                .replacingOccurrences(of: "used_percent\": 49", with: "used_percent\": \(used)")
+            let credentials = CodexCredentials(accessToken: "private-token", accountID: id, expiresAt: nil)
+            let transport = FakeTransport([(200, Data(json.utf8))])
+            let url = self.url
+            let codex = CodexProvider(readCredentials: { credentials }, usageURL: { url }, transport: transport, now: { time })
+            return UsageStore(providers: [codex], historyDefaults: prefs, historyNow: time)
+        }
+        let first = try launch("private-account-A", used: 10, at: start)
+        await first.refreshAll()
+        let bytes = try #require(prefs.data(forKey: "usageHistory.v1.codex"))
+        #expect(bytes.range(of: Data("private-account-A".utf8)) == nil)
+        #expect(bytes.range(of: Data("private-token".utf8)) == nil)
+        let second = try launch(same ? "private-account-A" : "private-account-B", used: 50, at: start + 10800)
+        await second.refreshAll()
+        let state = second.state(for: .codex)
+        #expect(state.snapshot?.weeklyWindow?.remainingPercent == 50)
+        #expect(state.rates[.weekly]?.value == (same ? 320 : nil))
+    }
+
+    @Test func sharedWorkspaceDistinguishesMembersButIgnoresTokenRenewals() async throws {
+        func identity(_ subject: String, issued: Int) async throws -> HistoryAccount? {
+            let token = jwt(["sub": subject, "iat": issued])
+            let login = CodexCredentials(accessToken: token, accountID: "workspace", expiresAt: nil)
+            let transport = FakeTransport([(200, try fixture("codex-usage"))])
+            return try await provider(login, transport).fetch(.automatic).historyAccount
+        }
+        let first = try await identity("first", issued: 1)
+        let renewed = try await identity("first", issued: 2)
+        let other = try await identity("second", issued: 2)
+        #expect(first != nil && first == renewed)
+        #expect(first != other)
+    }
+
+    @MainActor @Test func accountSwitchClearsHistoryEvenWhenFetchFails() async throws {
+        let account = OSAllocatedUnfairLock(initialState: "one")
+        let transport = FakeTransport([(200, try fixture("codex-usage")), (403, Data())])
+        let now = now, url = url
+        let provider = CodexProvider(readCredentials: {
+            CodexCredentials(accessToken: "dummy", accountID: account.withLock { $0 }, expiresAt: nil)
+        }, usageURL: { url }, transport: transport, now: { now })
+        let suite = UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = UsageStore(providers: [provider], historyDefaults: defaults)
+        await store.refreshAll()
+        #expect(defaults.data(forKey: "usageHistory.v1.codex") != nil)
+        account.withLock { $0 = "two" }
+        await store.refreshAll()
+        #expect(store.state(for: .codex).snapshot == nil)
+        #expect(defaults.data(forKey: "usageHistory.v1.codex") == nil)
     }
 
     @Test func sendsTokenAndAccountHeader() async throws {

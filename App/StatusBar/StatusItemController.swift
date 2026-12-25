@@ -30,29 +30,30 @@ final class StatusItemController: NSObject {
         )
     }
 
-    /// Ring mode: the two-arc ring around the logo. Number mode (`showNumber`): the logo and the remaining
-    /// number, no ring; with `showResetTime`, the time until the reset under the number.
-    func update(
-        state: UsageStore.ProviderState,
-        showNumber: Bool,
-        showPercentSign: Bool,
-        numberWindow: NumberWindowChoice,
-        weeklySwitch: Int?,
-        showResetTime: Bool,
-        logo: ProviderLogo,
-        iconStyle: IconStyle,
-        ringStyle: RingStyle,
-        now: Date = .now
-    ) {
+    private var animation: Task<Void, Never>?
+    private var displayedFraction: Double?
+
+    func update(state: UsageStore.ProviderState, settings: AppSettings, now: Date = .now) {
         guard let button = item.button else { return }
         let dimmed = state.isStale || state.snapshot == nil
+        let logo = settings.logo(for: id)
+        let iconStyle = settings.iconStyle
+        let ringStyle = settings.ringStyle
+        animation?.cancel()
+        animation = nil
+        let summary = tooltip(for: state, now: now)
+        button.toolTip = summary
+        if settings.displayMode != .speedometer { displayedFraction = nil }
 
-        if showNumber {
+        switch settings.displayMode {
+        case .number:
+            let numberWindow = settings.numberWindow
+            let weeklySwitch = settings.numberWeeklySwitch
             let snapshot = state.snapshot?.current(now: now)
             let label = NumberLabel(
                 window: snapshot?.numberWindow(numberWindow, switchToWeeklyAt: weeklySwitch),
                 weeklyMark: snapshot?.numberSwitchedToWeekly(numberWindow, switchToWeeklyAt: weeklySwitch) ?? false,
-                showPercentSign: showPercentSign, showResetTime: showResetTime,
+                showPercentSign: settings.showPercentSign, showResetTime: settings.showResetTime,
                 iconStyle: iconStyle, ringStyle: ringStyle, dimmed: dimmed, now: now
             )
             let glyph = RingRenderer.glyphImage(provider: id, logo: logo, iconStyle: iconStyle, dimmed: dimmed)
@@ -67,7 +68,7 @@ final class StatusItemController: NSObject {
                 button.imagePosition = .imageLeft
                 button.imageHugsTitle = true
             }
-        } else {
+        case .ring:
             button.image = RingRenderer.image(
                 layout: RingLayout(snapshot: state.snapshot, now: now),
                 provider: id,
@@ -78,11 +79,55 @@ final class StatusItemController: NSObject {
             )
             button.title = ""
             button.imagePosition = .imageOnly
+        case .speedometer:
+            let old = state.snapshot.map { now.timeIntervalSince($0.fetchedAt) >= UsageStore.quietRateLimitAge } ?? false
+            let layout = SpeedometerLayout(snapshot: state.snapshot, rates: state.rates, choice: settings.speedWindow,
+                                           scale: settings.speedScale, hourly: settings.hourlyMaximum,
+                                           daily: settings.dailyMaximum, stale: dimmed || old, now: now)
+            button.title = ""
+            button.imagePosition = .imageOnly
+            let description = speedDescription(layout)
+            button.toolTip = summary + "\n" + description
+            let colors = settings.speedColors
+            let draw: (Double?) -> Void = { [weak self, weak button] fraction in
+                self?.displayedFraction = fraction
+                let image = SpeedometerRenderer.image(layout: layout, fraction: fraction, logo: logo,
+                                                      iconStyle: iconStyle, colors: colors)
+                image.accessibilityDescription = "\(self?.id.displayName ?? "") \(description)"
+                button?.image = image
+            }
+            guard let from = displayedFraction, let to = layout.fraction, from != to,
+                  !layout.dimmed, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
+                draw(layout.fraction)
+                return
+            }
+            animation = Task { @MainActor in
+                let start = CACurrentMediaTime()
+                while !Task.isCancelled {
+                    let elapsed = CACurrentMediaTime() - start
+                    draw(SpeedometerLayout.interpolate(from: from, to: to, elapsed: elapsed))
+                    if elapsed >= SpeedometerLayout.animationDuration { break }
+                    try? await Task.sleep(for: .milliseconds(16))
+                }
+            }
         }
-        button.toolTip = tooltip(for: state, now: now)
+    }
+
+    private func speedDescription(_ layout: SpeedometerLayout) -> String {
+        guard let kind = layout.kind else { return "Waiting for usage data" }
+        if layout.exhausted { return "\(kind.displayName) limit reached" }
+        let unit = kind == .weekly ? "%/day" : "%/h"
+        func format(_ value: Double) -> String {
+            value.formatted(.number.precision(.fractionLength(0...2))) + unit
+        }
+        let label = layout.usesWindowAverage ? "Average since window start" : (layout.dimmed ? "Last speed" : "Speed")
+        let speed = layout.rate.map { "\(label): \(format($0))" } ?? "Collecting usage data"
+        let budget = layout.budget.map { "\nBudget: \(format($0))" } ?? ""
+        return speed + budget + "\nScale maximum: " + format(layout.maximum)
     }
 
     func remove() {
+        animation?.cancel()
         popover.performClose(nil)
         NSStatusBar.system.removeStatusItem(item)
     }

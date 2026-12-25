@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 /// Codex (ChatGPT plan) limits.
 ///
@@ -21,6 +22,10 @@ public final class CodexProvider: Provider {
     private let transport: any HTTPTransport
     private let now: @Sendable () -> Date
     private let backoff = FetchBackoff()
+
+    // Detect account switches during this session without writing identifiers to disk.
+    private let account = OSAllocatedUnfairLock(initialState: (seen: false, id: HistoryAccount?.none, revision: UUID()))
+    var credentialRevision: UUID { account.withLock { $0.revision } }
 
     public convenience init() {
         let home = CodexHome()
@@ -50,6 +55,14 @@ public final class CodexProvider: Provider {
 
         let url = try usageURL()
         let credentials = try readCredentials()
+        // An account can be shared by several workspace members.
+        let subject = JWTClaims.payload(credentials.accessToken)?["sub"] as? String
+        let identity = HistoryAccount(credentials.accountID.map { $0 + ":" + (subject ?? "") })
+        account.withLock {
+            if $0.seen && $0.id != identity { $0.revision = UUID() }
+            $0.seen = true
+            $0.id = identity
+        }
         if credentials.isExpired(now: now) {
             throw ProviderError.tokenExpired(hint: Self.expiredHint)
         }
@@ -58,7 +71,9 @@ public final class CodexProvider: Provider {
         switch response.statusCode {
         case 200:
             backoff.recordSuccess()
-            return try CodexUsageResponse.decode(data).snapshot(fetchedAt: now)
+            var snapshot = try CodexUsageResponse.decode(data).snapshot(fetchedAt: now)
+            snapshot.historyAccount = identity
+            return snapshot
         case 401, 403:
             throw ProviderError.tokenExpired(hint: Self.expiredHint)
         case 429:

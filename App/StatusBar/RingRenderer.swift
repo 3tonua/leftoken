@@ -142,7 +142,7 @@ enum RingRenderer {
         ctx.fillEllipse(in: CGRect(x: point.x - d / 2, y: point.y - d / 2, width: d, height: d))
     }
 
-    private static func drawGlyph(_ glyph: NSImage, style: IconStyle, in rect: CGRect, alpha: CGFloat) {
+    static func drawGlyph(_ glyph: NSImage, style: IconStyle, in rect: CGRect, alpha: CGFloat) {
         let fitted = aspectFit(glyph.size, in: rect)
         guard let tint = style.tint else {
             glyph.draw(in: fitted, from: .zero, operation: .sourceOver, fraction: alpha, respectFlipped: true, hints: nil)

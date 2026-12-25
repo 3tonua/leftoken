@@ -42,17 +42,33 @@ and keep Antigravity running to see its limits. To see the welcome window again,
 - **White dot** on the weekly arc: how much should be left if you spread usage evenly across the week.
   If the fill stops left of the dot, you are spending faster than that.
 - Tools with a single window show one continuous arc.
-- Click an icon for exact percentages and reset times, plus a forecast: at your average rate since the window
-  began, whether the quota lasts until the reset or when it runs out.
+- Click an icon for exact percentages, reset times and a forecast of when your quota will run out.
+  The lightning bolt shows recent spending per hour (sample closest to 5 minutes ago) or per day (last 24 hours for weekly limits).
+  Hover over it to see the actual sample period. Until there are 3 minutes or 3 hours of data respectively,
+  the dial and popover use the average since the window began, marked **Avg** when the start is known.
+  The forecast appears only once a recent rate is available.
+- **Budget** shows how fast you can spend the remaining quota until reset. It uses the same
+  measurement time as the forecast and the adaptive dial. Green means within budget,
+  yellow up to 25% over, red more than 25% over. Gray means no measured change or no budget yet.
+  Rounded provider readings can hide small changes. After a gap of 10 minutes the hourly rate starts over.
 - Once a window's reset time passes it shows as full, even before Leftoken has fetched new numbers.
-<p align="center"><img src="docs/styles.png" width="536" alt="Display options on a dark and a light menu bar: status ring, color logos, monochrome ring, number with color logos, monochrome number, number with the time until reset"></p>
+<p align="center"><img src="docs/styles.png" width="536" alt="Display options on a dark and a light menu bar: status ring, color logos, monochrome ring, number with color logos, monochrome number, number with the time until reset, speedometer"></p>
 
 - Three tools offer a choice of logos: Claude Code or Claude, Codex or OpenAI, Antigravity or Gemini.
 - The tool logo in the center can be monochrome (following the menu bar, or forced dark or light) or in color. Set this in Settings.
-- Prefer numbers? Turn on **Show remaining as a number**: the icon becomes the logo plus the % left (colored by
+- Choose **Number** in Settings → Appearance → Display mode to show the logo plus the % left (colored by
   status), with or without the % sign. Pick whether it shows the 5-hour or the weekly limit; with the 5-hour one,
   **Switch to weekly** can show the weekly limit instead once it drops to 5–20% left, marked with a small W.
   **Show time until reset** adds it in small type under the number.
+- Choose **Speedometer** to see recent usage per hour or per day. The needle has nine positions.
+  **Scale colors → Monochrome (match menu bar)** follows the menu bar independently of the logo.
+  Hover for the measured rate, budget and scale maximum. Click to see both quotas.
+  A dim dial without a needle is waiting for measurements. A full-color red dial without a needle
+  means the limit is exhausted. On an error the last reading is dimmed.
+  - **Automatic** uses 150% of the evenly distributed rate, so the dial ends at 30%/h or about 21.4%/day.
+  - **Adaptive** uses 150% of the remaining budget and falls back to Automatic without a reset time.
+  - **Custom** lets you set separate hourly and daily maximums from 5 to 100. Higher rates pin the needle
+    at the right edge. If a tool has only one window, the dial uses that window and its corresponding scale.
 - Prefer a quieter look? Set **Ring colors** to Monochrome: the arcs take the logo's color (for example, white),
   and the fill alone shows what is left.
 
@@ -77,6 +93,16 @@ macOS asks for permission the first time you turn one on.
 Leftoken reads your existing sign-ins (for example, Claude Code's token in the Keychain or `~/.codex/auth.json`)
 **only on your Mac**, and sends them only to that tool's own usage endpoint. It never stores your tokens and never sends them anywhere else.
 It also never refreshes or changes them, so it cannot sign you out of your tools.
+
+For the speedometer, Leftoken keeps up to 24 hours of measurements in local preferences per tool
+(percentages, timestamps, reset times, plan and quota pool). Startup and automatic polling prune older
+readings even for disabled tools. To keep accounts separate, Leftoken stores a salted fingerprint
+derived from the local sign-in or the existing Antigravity status response. For Claude Code, it reads
+the account and organization UUIDs from the local Claude configuration. No email address or raw
+account identifier is saved. Without a stable identifier, measurements stay in memory for the session.
+If an account lookup temporarily fails, Leftoken keeps verified history separate and resumes it
+only after confirming the account. Missing windows retain their history until reset or expiry.
+This history stays on your Mac and requires no extra requests.
 
 As of 0.5.2, Codex requests only go to `https://chatgpt.com` or `https://chat.openai.com` at
 `/backend-api/wham/usage`. Leftoken rejects redirects and custom servers. If you see **Unsupported Codex server**,

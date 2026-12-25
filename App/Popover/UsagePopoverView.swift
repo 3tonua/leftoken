@@ -23,7 +23,8 @@ struct UsagePopoverView: View {
                 if let snapshot = state.snapshot {
                     ForEach(snapshot.windows, id: \.kind) { window in
                         WindowRow(window: window, now: fixedNow ?? context.date,
-                                  fetchedAt: snapshot.fetchedAt, isStale: state.isStale)
+                                  fetchedAt: snapshot.fetchedAt, isStale: state.isStale,
+                                  recentRate: state.rates[window.kind])
                     }
                     .opacity(state.isStale ? 0.5 : 1)
                 } else if state.lastError == nil {
@@ -173,6 +174,13 @@ private struct WindowRow: View {
     let fetchedAt: Date
     /// The last fetch failed: no projection from old numbers.
     let isStale: Bool
+    let recentRate: UsageRate?
+    private var rate: UsageRate? { recentRate ?? window.averageRate(fetchedAt: fetchedAt) }
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var fresh: Bool {
+        !isStale && !window.hasReset(now: now) && now.timeIntervalSince(fetchedAt) < UsageStore.quietRateLimitAge
+    }
 
     var body: some View {
         // Past its reset time the window is full again, even if the last fetch predates the reset.
@@ -187,33 +195,84 @@ private struct WindowRow: View {
             UsageBar(fraction: current.remainingPercent / 100,
                      color: Color(nsColor: RingRenderer.color(for: current.status)))
             VStack(alignment: .leading, spacing: 2) {
-            HStack {
-                if let resetsAt = window.resetsAt {
-                    if window.hasReset(now: now) {
-                        Text("Reset at \(ResetTimeFormatter.string(resetsAt, now: now)) · waiting for an update")
-                    } else {
-                        Text("Resets in \(TimeRemainingFormatter.string(until: resetsAt, now: now)) · \(ResetTimeFormatter.string(resetsAt, now: now))")
+                HStack {
+                    if let resetsAt = window.resetsAt {
+                        if window.hasReset(now: now) {
+                            Text("Reset at \(ResetTimeFormatter.string(resetsAt, now: now)) · waiting for an update")
+                        } else {
+                            Text("Resets in \(TimeRemainingFormatter.string(until: resetsAt, now: now)) · \(ResetTimeFormatter.string(resetsAt, now: now))")
+                        }
+                    }
+                    Spacer()
+                    if window.kind == .weekly, !window.hasReset(now: now),
+                       let expected = window.expectedRemainingPercent(now: now) {
+                        Text(paceText(expected: expected))
                     }
                 }
-                Spacer()
-                if window.kind == .weekly, !window.hasReset(now: now),
-                   let expected = window.expectedRemainingPercent(now: now) {
-                    Text(paceText(expected: expected))
+                if fresh, window.remainingPercent > 0 {
+                    speedometer
                 }
-            }
-            if let projection = projectionText {
-                Text(projection)
-            }
+                if let projection = projectionText {
+                    Text(projection)
+                }
             }
             .font(.caption)
             .foregroundStyle(.secondary)
         }
     }
 
-    /// Where the average rate since the window began leads, as of the last fetch.
+    private var speedometer: some View {
+        let unit = window.kind == .weekly ? "%/day" : "%/h"
+        let budget = window.budget(now: fetchedAt)
+        return HStack {
+            HStack(spacing: 3) {
+                Image(systemName: "bolt.fill")
+                Text((recentRate == nil && rate != nil ? "Avg " : "") + (rate.map { formatted($0.value) } ?? "—") + unit)
+            }
+            .fontWeight(.semibold)
+            .foregroundStyle(rateColor(budget))
+            .help(rateHelp)
+            Spacer()
+            if let budget {
+                Text("Budget " + formatted(budget) + unit)
+                    .help("Average rate you can use until the reset.")
+            }
+        }
+        .monospacedDigit()
+        .padding(.top, 2)
+    }
+
+    private func formatted(_ value: Double) -> String {
+        if value > 0 && value < 0.1 { return "<" + 0.1.formatted() }
+        return value.formatted(.number.precision(.fractionLength(0...1)))
+    }
+
+    private var rateHelp: String {
+        guard let rate else {
+            return window.kind == .weekly ? "Needs at least 3 hours of data." : "Needs at least 3 minutes of data."
+        }
+        if recentRate == nil { return "Average since the start of this window." }
+        let duration = TimeRemainingFormatter.string(until: fetchedAt, now: fetchedAt - rate.interval)
+        return "Average usage over the last \(duration)."
+    }
+
+    private func rateColor(_ budget: Double?) -> Color {
+        guard let rate, let budget else { return .secondary }
+        let light = colorScheme == .light
+        switch rate.status(budget: budget) {
+        case .idle: return .secondary
+        case .withinBudget: return light ? Color(red: 0.02, green: 0.45, blue: 0.19) : .green
+        case .warning: return light ? Color(red: 0.56, green: 0.38, blue: 0) : .yellow
+        case .critical: return light ? Color(red: 0.78, green: 0.12, blue: 0.1) : .red
+        }
+    }
+
     private var projectionText: String? {
-        guard !isStale, !window.hasReset(now: now) else { return nil }
-        switch window.projection(now: fetchedAt) {
+        guard fresh, window.remainingPercent > 0 else { return nil }
+        if rate?.value == 0 { return recentRate == nil ? "No usage this window" : "No recent usage" }
+        // The dial can use a window average while recent measurements accumulate.
+        let projection = recentRate?.projection(for: window, fetchedAt: fetchedAt)
+        switch projection {
         case .lastsUntilReset:
             return "At this pace: lasts until the reset"
         case .runsOut(let date) where date > now:

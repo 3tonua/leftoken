@@ -20,10 +20,17 @@ enum DemoRenderer {
         do {
             let frames = directory.appendingPathComponent("frames", isDirectory: true)
             try FileManager.default.createDirectory(at: frames, withIntermediateDirectories: true)
+            try renderSpeedometer(to: directory)
             let scene = DemoScene()
             for index in 0..<DemoScene.frameCount {
                 let rep = await scene.frame(index)
                 try png(rep).write(to: frames.appendingPathComponent(String(format: "%03d.png", index)))
+            }
+            for light in [false, true] {
+                let preview = DemoScene(light: light)
+                for index in [0, 63, 64] { _ = await preview.frame(index) }
+                let frame = await preview.frame(65)
+                try png(frame).write(to: directory.appendingPathComponent(light ? "speed-light.png" : "speed-dark.png"))
             }
             try png(StyleSheet.render()).write(to: directory.appendingPathComponent("styles.png"))
             let grok = StyleSheet.render(providers: [.claude, .codex, .grok])
@@ -43,13 +50,63 @@ enum DemoRenderer {
         }
     }
 
+    /// Exercise upgrades in a disposable domain, then render only fixture data.
+    private static func renderSpeedometer(to directory: URL) throws {
+        let suite = "leftoken.demo.migration"
+        let defaults = UserDefaults(suiteName: suite)!
+        defaults.removePersistentDomain(forName: suite)
+        defer { defaults.removePersistentDomain(forName: suite) }
+        assert(AppSettings(defaults: defaults).displayMode == .ring)
+        defaults.set(true, forKey: "showFiveHourNumber")
+        let settings = AppSettings(defaults: defaults)
+        assert(settings.displayMode == .number)
+        settings.numberWindow = .weekly
+        settings.displayMode = .speedometer
+        assert(SpeedometerColors.allCases == [.status, .menuBar])
+        for legacy in ["white", "monochrome"] {
+            defaults.set(legacy, forKey: "speedColors")
+            assert(AppSettings(defaults: defaults).speedColors == .menuBar)
+            assert(defaults.string(forKey: "speedColors") == "menuBar")
+        }
+        settings.hourlyMaximum = 45
+        let restored = AppSettings(defaults: defaults)
+        assert(restored.displayMode == .speedometer && restored.speedWindow == .short && restored.hourlyMaximum == 45)
+        assert(restored.speedColors == .menuBar)
+        var adaptive = StyleSheet.Row.dial([0.25, 0.625, 0.875])
+        adaptive.dialColors = .menuBar
+        try png(StyleSheet.render([adaptive])).write(to: directory.appendingPathComponent("dial-menu-bar.png"))
+        restored.displayMode = .number
+        assert(restored.numberWindow == .weekly)
+        for scale in SpeedometerScale.allCases {
+            let image = settingsWindow(.appearance, mode: .speedometer, scale: scale)
+            try png(image).write(to: directory.appendingPathComponent("dial-\(scale.rawValue).png"))
+        }
+        try png(settingsWindow(.appearance, mode: .number)).write(to: directory.appendingPathComponent("number.png"))
+        let folder = directory.appendingPathComponent("dial")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let stops: [[Double]] = [[2, 5, 7], [6, 2, 8], [8, 4, 1], [0, 7, 4]]
+        for frame in 0..<120 {
+            let index = frame / 30
+            let next = (index + 1) % stops.count
+            let positions = zip(stops[index], stops[next]).map {
+                SpeedometerLayout.interpolate(from: $0 / 8, to: $1 / 8, elapsed: Double(frame % 30 - 18) / 30)
+            }
+            let rep = StyleSheet.render([.dial(positions)])
+            try png(rep).write(to: folder.appendingPathComponent(String(format: "%03d.png", frame)))
+        }
+    }
+
     static let scale: CGFloat = 2
 
     /// One Settings tab at its natural size, with default settings.
-    static func settingsWindow(_ tab: SettingsView.Tab) -> NSBitmapImageRep {
+    static func settingsWindow(_ tab: SettingsView.Tab, mode: DisplayMode = .ring,
+                               scale: SpeedometerScale = .automatic) -> NSBitmapImageRep {
         let defaults = UserDefaults(suiteName: "leftoken-render-demo")!
         defaults.removePersistentDomain(forName: "leftoken-render-demo")
-        let view = NSHostingView(rootView: SettingsView(settings: AppSettings(defaults: defaults), onlyTab: tab))
+        let settings = AppSettings(defaults: defaults)
+        settings.displayMode = mode
+        settings.speedScale = scale
+        let view = NSHostingView(rootView: SettingsView(settings: settings, onlyTab: tab))
         view.appearance = NSAppearance(named: .aqua)
         view.frame.size = view.fittingSize
         view.layoutSubtreeIfNeeded()
@@ -186,7 +243,8 @@ private final class DemoScene {
     ]
 
     let settings: AppSettings
-    let store = UsageStore(providers: [])
+    private let provider = DemoTimelineProvider()
+    let store: UsageStore
     let popover: NSHostingView<UsagePopoverView>
     let popoverWindow: NSWindow
 
@@ -196,15 +254,19 @@ private final class DemoScene {
     let itemWidth: CGFloat = 22
     let itemGap: CGFloat = 12
 
-    init() {
+    let light: Bool
+
+    init(light: Bool = false) {
+        self.light = light
         let defaults = UserDefaults(suiteName: "leftoken.render-demo")!
         defaults.removePersistentDomain(forName: "leftoken.render-demo")
         settings = AppSettings(defaults: defaults)
+        store = UsageStore(providers: [provider])
         popover = NSHostingView(rootView: UsagePopoverView(id: .claude, store: store, settings: settings))
-        popover.appearance = NSAppearance(named: .darkAqua)
+        popover.appearance = NSAppearance(named: light ? .aqua : .darkAqua)
         popoverWindow = NSWindow(contentRect: NSRect(x: -10_000, y: -10_000, width: 280, height: 200),
                                  styleMask: .borderless, backing: .buffered, defer: false)
-        popoverWindow.appearance = NSAppearance(named: .darkAqua)
+        popoverWindow.appearance = popover.appearance
         popoverWindow.contentView = popover
     }
 
@@ -227,8 +289,9 @@ private final class DemoScene {
         let snapshots = tools.map { $0.snapshot(at: hour, realNow: realNow) }
         popover.rootView = UsagePopoverView(id: .claude, store: store, settings: settings, fixedNow: realNow)
 
-        // Feed the popover through the real store.
-        store.setProviders([FixedProvider(snapshot: snapshots[0], failure: failure)])
+        // Keep one adapter across frames so they belong to the same in-memory session.
+        provider.snapshot = snapshots[0]
+        provider.failure = failure
         await store.refresh(.claude, .automatic)
         if failure != nil {
             await store.refresh(.claude)
@@ -298,7 +361,7 @@ private final class DemoScene {
 
         ctx.saveGState()
         ctx.setShadow(offset: CGSize(width: 0, height: 6), blur: 18, color: NSColor.black.withAlphaComponent(0.45).cgColor)
-        NSColor(white: 0.16, alpha: 1).setFill()
+        NSColor(white: light ? 0.97 : 0.16, alpha: 1).setFill()
         path.fill()
         ctx.restoreGState()
         NSColor.white.withAlphaComponent(0.12).setStroke()
@@ -313,10 +376,11 @@ private final class DemoScene {
     }
 }
 
-private struct FixedProvider: Provider {
-    let snapshot: UsageSnapshot
-    let failure: ProviderError?
-    var id: ProviderID { snapshot.provider }
+@MainActor
+private final class DemoTimelineProvider: Provider {
+    nonisolated let id = ProviderID.claude
+    var snapshot = MockProvider.demoSnapshot(for: .claude)
+    var failure: ProviderError?
     func fetch(_ trigger: FetchTrigger) async throws -> UsageSnapshot {
         if trigger == .user, let failure { throw failure }
         return snapshot
@@ -335,6 +399,12 @@ private enum StyleSheet {
         var ringStyle: RingStyle
         var resetTime = false
         var weeklySwitch: Int?
+        var positions: [Double]?
+        var dialColors: SpeedometerColors = .status
+
+        static func dial(_ positions: [Double]) -> Row {
+            Row(title: "Speedometer", number: false, iconStyle: .monochrome, ringStyle: .status, positions: positions)
+        }
     }
 
     static let rows = [
@@ -344,6 +414,7 @@ private enum StyleSheet {
         Row(title: "Number, color logos", number: true, iconStyle: .color, ringStyle: .status),
         Row(title: "Monochrome number", number: true, iconStyle: .monochrome, ringStyle: .monochrome),
         Row(title: "Number, time to reset", number: true, iconStyle: .monochrome, ringStyle: .status, resetTime: true),
+        .dial([0.25, 0.625, 0.875]),
     ]
 
     static let weeklyRows = [RingStyle.status, .monochrome].flatMap { style in
@@ -394,9 +465,17 @@ private enum StyleSheet {
         ctx.saveGState()
         ctx.translateBy(x: rect.minX, y: rect.minY)
         var x: CGFloat = 12
-        for snapshot in snapshots {
+        for (index, snapshot) in snapshots.enumerated() {
             let id = snapshot.provider
-            if row.number {
+            if let positions = row.positions {
+                let kind = snapshot.numberWindow(.short)?.kind ?? .fiveHour
+                let layout = SpeedometerLayout(snapshot: snapshot, rates: [kind: UsageRate(value: 0, interval: 300)],
+                                               choice: .short, scale: .automatic, hourly: 30, daily: 21, stale: false, now: now)
+                let dial = SpeedometerRenderer.image(layout: layout, fraction: positions[index], logo: id.defaultLogo,
+                                                     iconStyle: row.iconStyle, colors: row.dialColors)
+                DemoRenderer.drawIcon(dial, x: x, barHeight: rect.height)
+                x += dial.size.width + 14
+            } else if row.number {
                 guard let glyph = RingRenderer.glyphImage(provider: id, logo: id.defaultLogo, iconStyle: row.iconStyle, dimmed: false)
                 else { continue }
                 // Built under the light appearance whatever the bar's, as in the app, where the menu bar can be
@@ -426,6 +505,16 @@ private enum StyleSheet {
                 DemoRenderer.drawIcon(ring, x: x, barHeight: rect.height)
                 x += ring.size.width + 14
             }
+        }
+        if row.positions != nil {
+            let color: NSColor = dark ? .white : .black
+            if let wifi = DemoRenderer.symbol("wifi") {
+                DemoRenderer.drawTinted(wifi, at: CGPoint(x: 124, y: (rect.height - wifi.size.height) / 2), color: color)
+            }
+            let clock = NSAttributedString(string: "15:40", attributes: [
+                .font: NSFont.systemFont(ofSize: 13, weight: .medium), .foregroundColor: color,
+            ])
+            clock.draw(at: CGPoint(x: rect.width - clock.size().width - 12, y: (rect.height - clock.size().height) / 2))
         }
         ctx.restoreGState()
     }

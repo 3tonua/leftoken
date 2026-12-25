@@ -6,6 +6,7 @@ import Observation
 @Observable
 public final class UsageStore {
     public struct ProviderState: Equatable, Sendable {
+        public fileprivate(set) var rates: [WindowKind: UsageRate] = [:]
         public var snapshot: UsageSnapshot?
         /// Short title of the last error (`nil` after a success).
         public var lastError: String?
@@ -33,10 +34,50 @@ public final class UsageStore {
     @ObservationIgnored private var cooldowns: [ProviderID: Date] = [:]
     @ObservationIgnored private var pollTask: Task<Void, Never>?
 
-    public init(providers: [any Provider], pollInterval: Duration = .seconds(180)) {
+    @ObservationIgnored private var histories: [ProviderID: UsageHistory] = [:]
+    private let historyDefaults: UserDefaults?
+
+    public init(providers: [any Provider], pollInterval: Duration = .seconds(180), historyDefaults: UserDefaults? = nil,
+                historyNow: Date = .now) {
+        self.historyDefaults = historyDefaults
+        for id in ProviderID.allCases {
+            let key = Self.historyKey(id)
+            guard let data = historyDefaults?.data(forKey: key) else { continue }
+            // Also purge disabled providers and pre-account caches on launch.
+            guard var history = try? PropertyListDecoder().decode(UsageHistory.self, from: data) else {
+                historyDefaults?.removeObject(forKey: key)
+                continue
+            }
+            let changed = history.prune(at: historyNow)
+            if history.canPersist { histories[id] = history }
+            if changed || !history.canPersist {
+                Self.persist(histories[id], key: key, defaults: historyDefaults)
+            }
+        }
         self.providers = providers
         self.pollInterval = pollInterval
         for provider in providers { generations[provider.id] = UUID() }
+    }
+
+    private static func historyKey(_ id: ProviderID) -> String { "usageHistory.v1." + id.rawValue }
+
+    private static func persist(_ history: UsageHistory?, key: String, defaults: UserDefaults?) {
+        guard let defaults else { return }
+        guard let history, history.canPersist, let data = try? PropertyListEncoder().encode(history) else {
+            defaults.removeObject(forKey: key)
+            return
+        }
+        defaults.set(data, forKey: key)
+    }
+
+    private func record(_ snapshot: UsageSnapshot, provider: any Provider) -> [WindowKind: UsageRate] {
+        if provider is MockProvider {
+            return [.fiveHour: UsageRate(value: 30, interval: 300), .weekly: UsageRate(value: 10, interval: 86400)]
+        }
+        let id = provider.id
+        let rates = histories[id, default: UsageHistory()].record(snapshot, pool: (provider as? AntigravityProvider)?.pool)
+        Self.persist(histories[id], key: Self.historyKey(id), defaults: historyDefaults)
+        return rates
     }
 
     public func state(for id: ProviderID) -> ProviderState {
@@ -49,6 +90,7 @@ public final class UsageStore {
         let retained = providers.filter { ids.contains($0.id) && !replacing.contains($0.id) }
         let active = Set(retained.map(\.id))
         states = states.filter { active.contains($0.key) }
+        histories = histories.filter { active.contains($0.key) || $0.value.canPersist }
         generations = generations.filter { active.contains($0.key) }
         for provider in replacements { generations[provider.id] = UUID() }
         providers = retained + replacements
@@ -78,7 +120,8 @@ public final class UsageStore {
         states[id] = state
 
         func credentialRevision() -> UUID? {
-            (provider as? ClaudeProvider)?.credentialRevision ?? (provider as? GrokProvider)?.credentialRevision
+            (provider as? ClaudeProvider)?.credentialRevision ?? (provider as? CodexProvider)?.credentialRevision
+                ?? (provider as? GrokProvider)?.credentialRevision
         }
         let revision = credentialRevision()
         let result: Result<UsageSnapshot, any Error>
@@ -98,6 +141,13 @@ public final class UsageStore {
         if case .failure(ProviderError.rateLimited(let until)) = result { cooldowns[id] = until }
         state = self.state(for: id)
         if revision != credentialRevision() {
+            // Claude renewals also change the revision. Hide old UI immediately, but let
+            // the next successful, identified snapshot prove continuity before reusing history.
+            if !(provider is ClaudeProvider) || histories[id]?.canPersist != true {
+                histories[id] = nil
+                historyDefaults?.removeObject(forKey: Self.historyKey(id))
+            }
+            state.rates = [:]
             state.snapshot = nil
         }
         state.isRefreshing = false
@@ -105,6 +155,7 @@ public final class UsageStore {
         switch result {
         case .success(let snapshot):
             if !(provider is MockProvider) { cooldowns[id] = nil }
+            state.rates = record(snapshot, provider: provider)
             state.snapshot = snapshot
             state.lastError = nil
             state.lastErrorHelp = nil
@@ -122,12 +173,21 @@ public final class UsageStore {
         states[id] = state
     }
 
+    /// Inactive tools and failed requests may go days without a successful measurement.
+    func pruneHistories(at date: Date) {
+        for id in Array(histories.keys) where histories[id]?.prune(at: date) == true {
+            if histories[id]?.isEmpty == true { histories[id] = nil }
+            Self.persist(histories[id], key: Self.historyKey(id), defaults: historyDefaults)
+        }
+    }
+
     public func startPolling(immediately: Bool = true) {
         pollTask?.cancel()
         pollTask = Task { [weak self] in
             var fetchNow = immediately
             while !Task.isCancelled {
                 if fetchNow {
+                    self?.pruneHistories(at: .now)
                     // Rescheduling the timer must not cancel an in-flight provider request.
                     await Task { [weak self] in await self?.refreshAll() }.value
                 }

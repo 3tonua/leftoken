@@ -17,7 +17,7 @@ final class StatusBarController {
 
     init(settings: AppSettings) {
         self.settings = settings
-        store = UsageStore(providers: [])
+        store = UsageStore(providers: [], historyDefaults: .standard)
         observeSettings()
         observeStore()
         NotificationController.shared.attach(store: store, settings: settings) { [weak self] id in
@@ -133,17 +133,8 @@ final class StatusBarController {
     }
 
     private func render() {
-        let showNumber = settings.showFiveHourNumber
-        let iconStyle = settings.iconStyle
-        let ringStyle = settings.ringStyle
-        let showPercentSign = settings.showPercentSign
-        let numberWindow = settings.numberWindow
-        let weeklySwitch = settings.numberWeeklySwitch
-        let showResetTime = settings.showResetTime
-        for (id, item) in items {
-            item.update(state: store.state(for: id), showNumber: showNumber, showPercentSign: showPercentSign,
-                        numberWindow: numberWindow, weeklySwitch: weeklySwitch, showResetTime: showResetTime,
-                        logo: settings.logo(for: id), iconStyle: iconStyle, ringStyle: ringStyle)
+        for id in settings.enabledProviders {
+            items[id]?.update(state: store.state(for: id), settings: settings)
         }
     }
 }

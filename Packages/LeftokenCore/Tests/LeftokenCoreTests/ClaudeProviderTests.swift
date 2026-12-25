@@ -306,6 +306,44 @@ extension ClaudeProviderTests {
         #expect(source.prompts == [true, scenario == 3])
     }
 
+    @Test @MainActor func renewalPreservesHistoryOnlyForMatchingAccount() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let reader = ClaudeCredentialsReader(environment: ["CLAUDE_CONFIG_DIR": folder.path], homeDirectory: folder)
+        func writeLogin(_ account: String, token: String) throws {
+            let config = #"{"oauthAccount":{"accountUuid":"\#(account)","organizationUuid":"org"}}"#
+            let login = #"{"claudeAiOauth":{"accessToken":"\#(token)","subscriptionType":"pro"}}"#
+            try Data(config.utf8).write(to: folder.appendingPathComponent(".claude.json"))
+            try Data(login.utf8).write(to: reader.credentialsFileURL)
+        }
+        let t = now
+        let clock = OSAllocatedUnfairLock(initialState: t)
+        let reset = (t + 86400).ISO8601Format()
+        func response(_ used: Int) -> Data {
+            Data(#"{"seven_day":{"utilization":\#(used),"resets_at":"\#(reset)"}}"#.utf8)
+        }
+        let transport = FakeTransport([(200, [:], response(10)), (503, [:], Data()),
+                                       (200, [:], response(13)), (200, [:], response(20))])
+        let provider = ClaudeProvider(readCredentials: { try reader.read(allowUI: $0) },
+                                      credentialsModified: { .file(clock.withLock { $0 }) },
+                                      transport: transport, now: { clock.withLock { $0 } })
+        let store = UsageStore(providers: [provider])
+        try writeLogin("A", token: "first")
+        await store.refreshAll()
+        try writeLogin("A", token: "renewed")
+        clock.withLock { $0 = t + 10800 }
+        await store.refreshAll()
+        #expect(store.state(for: .claude).snapshot == nil)
+        await store.refreshAll()
+        #expect(store.state(for: .claude).rates[.weekly]?.value == 24)
+        try writeLogin("B", token: "other")
+        clock.withLock { $0 = t + 21600 }
+        await store.refreshAll()
+        #expect(store.state(for: .claude).snapshot?.weeklyWindow?.remainingPercent == 80)
+        #expect(store.state(for: .claude).rates.isEmpty)
+    }
+
     @Test @MainActor func lostCredentialsClearOldLimits() async throws {
         let now = now
         let stamp = OSAllocatedUnfairLock<ClaudeCredentialsReader.Stamp?>(initialState: .file(now))

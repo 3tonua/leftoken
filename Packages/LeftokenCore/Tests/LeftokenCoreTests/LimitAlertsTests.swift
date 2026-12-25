@@ -129,6 +129,20 @@ import Testing
         #expect(early.first?.body == "5-hour limit: 60% left, resets in 1h 20m.")
     }
 
+    @Test func earlyResetRequiresMatchingAccountsOnTheSamePlan() {
+        var old = snapshot(.antigravity, short: 10, weekly: 10)
+        var new = snapshot(.antigravity, short: 97, weekly: 97)
+        old.planName = "Pro"
+        new.planName = "Pro"
+        old.historyAccount = HistoryAccount("first")
+        new.historyAccount = HistoryAccount("second")
+        #expect(ResetReminder.early(from: old, to: new, rules: resets).isEmpty)
+        new.historyAccount = nil
+        #expect(ResetReminder.early(from: old, to: new, rules: resets).isEmpty)
+        new.historyAccount = old.historyAccount
+        #expect(ResetReminder.early(from: old, to: new, rules: resets).count == 2)
+    }
+
     @Test func notAnEarlyReset() {
         func early(_ old: UsageSnapshot, _ new: UsageSnapshot) -> [ResetReminder] {
             ResetReminder.early(from: old, to: new, rules: resets)

@@ -162,28 +162,68 @@ struct SettingsView: View {
             Picker("Tool icon", selection: $settings.iconStyle) {
                 ForEach(IconStyle.allCases) { Text($0.displayName).tag($0) }
             }
-            Toggle("Show remaining as a number instead of the ring", isOn: $settings.showFiveHourNumber)
-            Picker("Number shows", selection: $settings.numberWindow) {
-                ForEach(NumberWindowChoice.allCases) { Text($0.displayName).tag($0) }
+            Picker("Display mode", selection: $settings.displayMode) {
+                ForEach(DisplayMode.allCases, id: \.self) { Text($0.rawValue.capitalized).tag($0) }
             }
-            .disabled(!settings.showFiveHourNumber)
-            Picker("Switch to weekly", selection: $settings.numberWeeklySwitch) {
-                Text("Never").tag(Int?.none)
-                ForEach(AppSettings.alertThresholdChoices, id: \.self) { Text("At \($0)% left").tag(Int?.some($0)) }
+            .pickerStyle(.segmented)
+            if settings.displayMode == .number {
+                Picker("Number shows", selection: $settings.numberWindow) {
+                    ForEach(NumberWindowChoice.allCases) { Text($0.displayName).tag($0) }
+                }
+                Picker("Switch to weekly", selection: $settings.numberWeeklySwitch) {
+                    Text("Never").tag(Int?.none)
+                    ForEach(AppSettings.alertThresholdChoices, id: \.self) { Text("At \($0)% left").tag(Int?.some($0)) }
+                }
+                .disabled(settings.numberWindow != .short)
+                .help("Show the weekly limit instead of the 5-hour one once the weekly one is this low, marked with a small W.")
+                Toggle("Show % sign", isOn: $settings.showPercentSign)
+                Toggle("Show time until reset", isOn: $settings.showResetTime)
+                    .help("In small type under the number, for the limit it shows.")
             }
-            .disabled(!settings.showFiveHourNumber || settings.numberWindow != .short)
-            .help("Show the weekly limit instead of the 5-hour one once the weekly one is this low, marked with a small W.")
-            Toggle("Show % sign", isOn: $settings.showPercentSign)
-                .disabled(!settings.showFiveHourNumber)
-            Toggle("Show time until reset", isOn: $settings.showResetTime)
-                .disabled(!settings.showFiveHourNumber)
-                .help("In small type under the number, for the limit it shows.")
-            Picker(settings.showFiveHourNumber ? "Number colors" : "Ring colors", selection: $settings.ringStyle) {
-                ForEach(RingStyle.allCases) { Text($0.displayName).tag($0) }
+            if settings.displayMode == .speedometer {
+                speedControls
+            } else {
+                Picker(settings.displayMode == .number ? "Number colors" : "Ring colors", selection: $settings.ringStyle) {
+                    ForEach(RingStyle.allCases) { Text($0.displayName).tag($0) }
+                }
             }
             #if DEBUG
             Toggle("Use demo data", isOn: $settings.useDemoData)
             #endif
+        }
+    }
+
+    @ViewBuilder private var speedControls: some View {
+        let weekly = settings.speedWindow == .weekly
+        let unit = weekly ? "%/day" : "%/h"
+        Picker("Usage window", selection: $settings.speedWindow) {
+            ForEach(NumberWindowChoice.allCases) { Text($0.displayName).tag($0) }
+        }
+        Picker("Scale", selection: $settings.speedScale) {
+            ForEach(SpeedometerScale.allCases, id: \.self) { Text($0.rawValue.capitalized).tag($0) }
+        }
+        switch settings.speedScale {
+        case .automatic:
+            let normal = SpeedometerScale.normalRate(for: weekly ? .weekly : .fiveHour)
+            let format = FloatingPointFormatStyle<Double>.number.precision(.fractionLength(0...1))
+            LabeledContent("Normal rate", value: normal.formatted(format) + unit)
+            LabeledContent("Maximum rate", value: (normal * 1.5).formatted(format) + unit)
+        case .adaptive:
+            Text("The scale ends at 150% of each tool’s remaining budget. Without a reset time it uses Automatic.")
+                .font(.caption).foregroundStyle(.secondary)
+        case .custom:
+            let maximum = weekly ? $settings.dailyMaximum : $settings.hourlyMaximum
+            HStack {
+                Text("Maximum rate")
+                Spacer()
+                Text(String(maximum.wrappedValue) + unit).monospacedDigit()
+                Stepper("Maximum rate", value: maximum, in: SpeedometerScale.customRange)
+                    .labelsHidden()
+                    .accessibilityValue(String(maximum.wrappedValue) + unit)
+            }
+        }
+        Picker("Scale colors", selection: $settings.speedColors) {
+            ForEach(SpeedometerColors.allCases) { Text($0.displayName).tag($0) }
         }
     }
 

@@ -2,6 +2,10 @@ import AppKit
 import LeftokenCore
 import Observation
 
+enum DisplayMode: String, CaseIterable {
+    case ring, number, speedometer
+}
+
 /// User preferences, persisted in UserDefaults.
 @MainActor
 @Observable
@@ -16,9 +20,23 @@ final class AppSettings {
     private(set) var enabledProviders: [ProviderID] {
         didSet { defaults.set(enabledProviders.map(\.rawValue), forKey: Keys.enabledProviders) }
     }
-    /// Number mode: the logo and the 5-hour remaining number instead of the ring.
-    var showFiveHourNumber: Bool {
-        didSet { defaults.set(showFiveHourNumber, forKey: Keys.showFiveHourNumber) }
+    var displayMode: DisplayMode {
+        didSet { defaults.set(displayMode.rawValue, forKey: Keys.displayMode) }
+    }
+    var speedWindow: NumberWindowChoice {
+        didSet { defaults.set(speedWindow.rawValue, forKey: Keys.speedWindow) }
+    }
+    var speedScale: SpeedometerScale {
+        didSet { defaults.set(speedScale.rawValue, forKey: Keys.speedScale) }
+    }
+    var speedColors: SpeedometerColors {
+        didSet { defaults.set(speedColors.rawValue, forKey: Keys.speedColors) }
+    }
+    var hourlyMaximum: Int {
+        didSet { defaults.set(hourlyMaximum, forKey: Keys.hourlyMaximum) }
+    }
+    var dailyMaximum: Int {
+        didSet { defaults.set(dailyMaximum, forKey: Keys.dailyMaximum) }
     }
     /// Which limit the number shows.
     var numberWindow: NumberWindowChoice {
@@ -110,7 +128,25 @@ final class AppSettings {
             defaults.set(selection.ids.map(\.rawValue), forKey: Keys.enabledProviders)
             defaults.set(false, forKey: Keys.hasCompletedOnboarding)
         }
-        showFiveHourNumber = defaults.object(forKey: Keys.showFiveHourNumber) as? Bool ?? false
+        func maximum(_ key: String, fallback: Int) -> Int {
+            let value = defaults.integer(forKey: key)
+            return SpeedometerScale.customRange.contains(value) ? value : fallback
+        }
+        displayMode = defaults.string(forKey: Keys.displayMode).flatMap(DisplayMode.init(rawValue:))
+            ?? (defaults.bool(forKey: Keys.showFiveHourNumber) ? .number : .ring)
+        speedWindow = defaults.string(forKey: Keys.speedWindow).flatMap(NumberWindowChoice.init(rawValue:))
+            ?? .short
+        speedScale = defaults.string(forKey: Keys.speedScale).flatMap(SpeedometerScale.init(rawValue:))
+            ?? .automatic
+        let storedColors = defaults.string(forKey: Keys.speedColors)
+        if storedColors == "white" || storedColors == "monochrome" {
+            speedColors = .menuBar
+            defaults.set(SpeedometerColors.menuBar.rawValue, forKey: Keys.speedColors)
+        } else {
+            speedColors = storedColors.flatMap(SpeedometerColors.init(rawValue:)) ?? .status
+        }
+        hourlyMaximum = maximum(Keys.hourlyMaximum, fallback: 30)
+        dailyMaximum = maximum(Keys.dailyMaximum, fallback: 21)
         showPercentSign = defaults.object(forKey: Keys.showPercentSign) as? Bool ?? true
         showResetTime = defaults.bool(forKey: Keys.showResetTime)
         numberWindow = defaults.string(forKey: Keys.numberWindow).flatMap(NumberWindowChoice.init) ?? .short
@@ -168,6 +204,12 @@ final class AppSettings {
 
     private enum Keys {
         static let enabledProviders = "enabledProviders"
+        static let displayMode = "displayMode"
+        static let speedWindow = "speedWindow"
+        static let speedScale = "speedScale"
+        static let speedColors = "speedColors"
+        static let hourlyMaximum = "hourlyMaximum"
+        static let dailyMaximum = "dailyMaximum"
         static let showFiveHourNumber = "showFiveHourNumber"
         static let showPercentSign = "showPercentSign"
         static let numberWindow = "numberWindow"
@@ -217,6 +259,19 @@ extension IconStyle {
         case .monochromeDark: .black
         case .monochromeLight: .white
         case .color: nil
+        }
+    }
+}
+
+enum SpeedometerColors: String, CaseIterable, Identifiable {
+    case status, menuBar
+
+    var id: String { rawValue }
+
+    var displayName: String {
+        switch self {
+        case .status: RingStyle.status.displayName
+        case .menuBar: "Monochrome (match menu bar)"
         }
     }
 }

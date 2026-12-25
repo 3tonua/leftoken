@@ -116,7 +116,9 @@ public final class ClaudeProvider: Provider {
         switch response.statusCode {
         case 200:
             backoff.recordSuccess()
-            return try ClaudeUsageResponse.decode(data).snapshot(planName: credentials.planName, fetchedAt: now)
+            var snapshot = try ClaudeUsageResponse.decode(data).snapshot(planName: credentials.planName, fetchedAt: now)
+            snapshot.historyAccount = credentials.historyAccount
+            return snapshot
         case 401:
             cache.withLock { $0.credentials = nil }
             throw ProviderError.tokenExpired(hint: Self.expiredHint)

@@ -110,13 +110,15 @@ private func fixture(_ name: String) throws -> Data {
 private final class PortTransport: HTTPTransport, @unchecked Sendable {
     private let lock = NSLock()
     private let answers: [Int: (Int, Data)]
+    private let userStatus: (Int, Data)?
     private let httpOnly: Set<Int>
     private(set) var schemes: [String] = []
     private(set) var tried: [Int] = []
     private(set) var tokens: [String?] = []
-    init(_ answers: [Int: (Int, Data)], httpOnly: Set<Int> = []) {
+    init(_ answers: [Int: (Int, Data)], httpOnly: Set<Int> = [], userStatus: (Int, Data)? = nil) {
         self.answers = answers
         self.httpOnly = httpOnly
+        self.userStatus = userStatus
     }
     func data(for request: URLRequest) async throws -> (Data, HTTPURLResponse) {
         let port = request.url!.port!
@@ -126,13 +128,40 @@ private final class PortTransport: HTTPTransport, @unchecked Sendable {
             tokens.append(request.value(forHTTPHeaderField: "X-Codeium-Csrf-Token"))
         }
         if httpOnly.contains(port), request.url?.scheme == "https" { throw URLError(.secureConnectionFailed) }
-        guard let (status, body) = answers[port] else { throw URLError(.cannotConnectToHost) }
+        let override = request.url?.lastPathComponent == "GetUserStatus" ? userStatus : nil
+        guard let (status, body) = override ?? answers[port] else { throw URLError(.cannotConnectToHost) }
         return (body, HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!)
     }
 }
 
 @Suite struct AntigravityProviderTests {
     let server = AntigravityServer(pid: 42, csrfToken: "csrf", ports: [1000, 2000, 3000])
+
+    @MainActor @Test func statusFailurePreservesHistoryAcrossLaunches() async throws {
+        let suite = UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let summary = try fixture("antigravity-quota-summary")
+        let start = try #require(AntigravityQuotaSummary.parseDate("2026-12-09T23:00:00Z"))
+        let server = server
+        func poll(_ minute: Double, status: Int) async -> UsageStore.ProviderState {
+            let time = start + minute * 60
+            let user = Data(#"{"userStatus":{"email":"test@example.com"}}"#.utf8)
+            let transport = PortTransport([1000: (200, summary)], userStatus: (status, user))
+            let provider = AntigravityProvider(pool: .gemini, locate: { server }, transport: transport, now: { time })
+            let store = UsageStore(providers: [provider], historyDefaults: defaults, historyNow: time)
+            await store.refreshAll()
+            return store.state(for: .antigravity)
+        }
+        _ = await poll(0, status: 200)
+        _ = await poll(175, status: 200)
+        let partial = await poll(178, status: 503)
+        #expect(partial.snapshot?.windows.count == 2)
+        #expect(partial.rates.isEmpty)
+        let verified = await poll(180, status: 200)
+        #expect(verified.rates[.fiveHour]?.interval == 300)
+        #expect(verified.rates[.weekly]?.interval == 10800)
+    }
 
     @Test func findsWorkingPortAndRemembersIt() async throws {
         let summary = try fixture("antigravity-quota-summary")

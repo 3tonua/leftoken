@@ -23,6 +23,8 @@ public struct UsageSnapshot: Equatable, Sendable {
     public var fetchedAt: Date
     /// Optional plan label (e.g. "Pro", "Max"), shown in the popover.
     public var planName: String?
+    /// Process-local input for the history fingerprint. Never include credentials.
+    var historyAccount: HistoryAccount?
 
     public init(provider: ProviderID, windows: [UsageWindow], fetchedAt: Date = .now, planName: String? = nil) {
         self.provider = provider

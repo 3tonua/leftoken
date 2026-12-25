@@ -290,7 +290,7 @@ private struct WindowRow: View {
             }
             context.stroke(pace, with: .color(.primary.opacity(0.48)),
                            style: StrokeStyle(lineWidth: 1, lineCap: .round, dash: [4, 4]))
-            let ink = GraphicsContext.Shading.color(Color.accentColor)
+            let ink = GraphicsContext.Shading.color(Color.blue)
             context.stroke(line, with: ink, style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
             if let end = line.currentPoint {
                 context.fill(Path(ellipseIn: CGRect(x: end.x - 2.5, y: end.y - 2.5, width: 5, height: 5)), with: ink)
@@ -301,7 +301,7 @@ private struct WindowRow: View {
                 var guide = Path()
                 guide.move(to: CGPoint(x: x, y: 4))
                 guide.addLine(to: CGPoint(x: x, y: height + 4))
-                context.stroke(guide, with: .color(Color.accentColor.opacity(0.65)), lineWidth: 1)
+                context.stroke(guide, with: .color(Color.blue.opacity(0.65)), lineWidth: 1)
                 let marker = Path(ellipseIn: CGRect(x: x - 3, y: y - 3, width: 6, height: 6))
                 context.fill(marker, with: .color(.white))
                 context.stroke(marker, with: ink, lineWidth: 1.5)

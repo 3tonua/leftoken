@@ -359,3 +359,66 @@ struct UsageHistoryTests {
         #expect(next.state(for: .codex).rates[.weekly]?.value == 16)
     }
 }
+
+extension UsageHistoryTests {
+    @Test func chartKeepsLatestReadingWithinBucketsAndDropsExpiredWindows() throws {
+        var history = UsageHistory()
+        let first = snapshot(0, 100)
+        _ = history.record(first, pool: nil)
+        for second in 1...180 {
+            _ = history.record(snapshot(Double(second) / 60, 99), pool: nil)
+        }
+        let latest = snapshot(3, 98)
+        _ = history.record(latest, pool: nil)
+        let short = try #require(history.trend(for: .fiveHour, snapshot: latest))
+        #expect(short.points.first?.date == first.fetchedAt)
+        #expect(short.points.last?.remaining == 98)
+        #expect(short.points.count <= 5)
+        #expect(Set(short.points.map(\.date)).count == short.points.count)
+        history.prune(at: start + 18000)
+        #expect(history.trend(for: .fiveHour, snapshot: latest) == nil)
+        #expect(history.trend(for: .weekly, snapshot: latest) != nil)
+    }
+
+    @Test func chartCanStartFromLegacyRateCache() throws {
+        var original = UsageHistory()
+        _ = original.record(snapshot(0, 99), pool: nil)
+        _ = original.record(snapshot(3, 98), pool: nil)
+        // A pre-chart cache has the same series without the optional chart array.
+        let bytes = try JSONEncoder().encode(original)
+        var root = try #require(JSONSerialization.jsonObject(with: bytes) as? [String: Any])
+        var series = try #require(root["series"] as? [Any])
+        for i in series.indices {
+            if var entry = series[i] as? [String: Any] {
+                entry.removeValue(forKey: "chart")
+                series[i] = entry
+            }
+        }
+        root["series"] = series
+        let legacy = try JSONSerialization.data(withJSONObject: root)
+        var restored = try JSONDecoder().decode(UsageHistory.self, from: legacy)
+        restored.prune(at: start + 3600)
+        let latest = snapshot(61, 70)
+        _ = restored.record(latest, pool: nil)
+        let trend = try #require(restored.trend(for: .fiveHour, snapshot: latest))
+        #expect(trend.points.map(\.remaining) == [99, 98, 70])
+    }
+
+    @MainActor @Test func storeOnlyShowsTheCurrentAccountHistory() async throws {
+        let suite = UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let first = UsageStore(providers: [Fixture(data: snapshot(0, 97))], historyDefaults: defaults)
+        await first.refreshAll()
+        let next = UsageStore(providers: [Fixture(data: snapshot(100, 56))],
+                              historyDefaults: defaults, historyNow: start + 6000)
+        await next.refreshAll()
+        #expect(next.trend(for: .codex, window: .fiveHour)?.points.map(\.remaining) == [97, 56])
+        var other = snapshot(102, 32)
+        other.historyAccount = HistoryAccount("other")
+        next.setProviders([Fixture(data: other)])
+        await next.refreshAll()
+        #expect(next.trend(for: .codex, window: .fiveHour) == nil)
+        #expect(next.trend(for: .codex, window: .weekly) == nil)
+    }
+}

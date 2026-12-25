@@ -33,6 +33,21 @@ struct UsageHistoryTests {
         #expect(weekly.points.allSatisfy { $0.y == 0.2 })
     }
 
+    @Test func hoverComparesNearestReadingWithPaceAtItsOwnTime() throws {
+        var history = UsageHistory()
+        _ = history.record(snapshot(60, 70), pool: nil)
+        let latest = snapshot(150, 63)
+        _ = history.record(latest, pool: nil)
+        let chart = try #require(history.trend(for: .fiveHour, snapshot: latest))
+        let early = try #require(chart.nearest(to: 0.28))
+        #expect(early.date == start + 3600)
+        #expect(early.remaining == 70)
+        #expect(abs(early.deviation + 10) < 0.0001)
+        let late = try #require(chart.nearest(to: 0.46))
+        #expect(late.date == latest.fetchedAt)
+        #expect(abs(late.deviation - 13) < 0.0001)
+    }
+
     @Test func trendOutlivesRateSamplesAcrossLaunches() throws {
         var history = UsageHistory()
         _ = history.record(snapshot(0, 98), pool: nil)

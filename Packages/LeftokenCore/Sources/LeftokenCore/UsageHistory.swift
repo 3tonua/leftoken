@@ -69,10 +69,18 @@ public struct UsageTrend: Sendable {
     public struct Point: Sendable {
         public let x: Double
         public let y: Double
+        public let date: Date
+        public let remaining: Double
+        /// Percentage points above (+) or below (-) steady spending at this reading.
+        public var deviation: Double { (x - y) * 100 }
     }
     public let points: [Point]
     public let start: Date
     public let initialRemaining: Double
+
+    public func nearest(to fraction: Double) -> Point? {
+        points.min { abs($0.x - fraction) < abs($1.x - fraction) }
+    }
 }
 
 /// Only successful measurements enter this cache. Keep one series per limit so
@@ -192,7 +200,7 @@ struct UsageHistory: Codable {
         let origin = reset - kind.duration
         let points = samples.map {
             UsageTrend.Point(x: $0.date.timeIntervalSince(origin) / kind.duration,
-                             y: (100 - $0.remaining) / 100)
+                             y: (100 - $0.remaining) / 100, date: $0.date, remaining: $0.remaining)
         }
         return UsageTrend(points: points, start: first.date, initialRemaining: first.remaining)
     }

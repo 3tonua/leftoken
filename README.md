@@ -50,7 +50,8 @@ and keep Antigravity running to see its limits. To see the welcome window again,
 - Each chart shows remaining quota (0–100%) over the full window, from its start to reset.
   The dot marks the latest reading. The dashed line shows steady spending from 100% to 0% at reset.
   Green shading above the dashed line shows spare quota. Red shading below it shows excess spending.
-  Hover for the measured interval, change in quota and comparison with steady spending.
+  Hover over the line to see the nearest reading's local time, remaining quota and difference
+  from steady spending in percentage points (pp). A positive value means spare quota.
   Charts need a known reset and two distinct readings. The line connects observations,
   so changes during sleep or offline periods may have happened anywhere between readings.
 - **Budget** shows how fast you can spend the remaining quota until reset. It uses the same

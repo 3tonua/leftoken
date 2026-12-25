@@ -177,6 +177,7 @@ private struct WindowRow: View {
     let isStale: Bool
     let recentRate: UsageRate?
     let trend: UsageTrend?
+    @State private var hoverFraction: Double?
     private var rate: UsageRate? { recentRate ?? window.averageRate(fetchedAt: fetchedAt) }
     @Environment(\.colorScheme) private var colorScheme
 
@@ -235,6 +236,7 @@ private struct WindowRow: View {
         if let expected = window.expectedRemainingPercent(now: fetchedAt) {
             summary += "\nDashed line: \(formatted(expected))% left at a steady pace. \(paceText(expected: expected))."
         }
+        let selected = hoverFraction.flatMap { trend.nearest(to: $0) }
         return Canvas { context, size in
             let width = size.width - 18
             let height = size.height - 19
@@ -284,12 +286,69 @@ private struct WindowRow: View {
             if let end = line.currentPoint {
                 context.fill(Path(ellipseIn: CGRect(x: end.x - 2.5, y: end.y - 2.5, width: 5, height: 5)), with: ink)
             }
+            if let selected {
+                let x = 9 + selected.x * width
+                let y = 4 + selected.y * height
+                var guide = Path()
+                guide.move(to: CGPoint(x: x, y: 4))
+                guide.addLine(to: CGPoint(x: x, y: height + 4))
+                context.stroke(guide, with: .color(Color.accentColor.opacity(0.65)), lineWidth: 1)
+                let marker = Path(ellipseIn: CGRect(x: x - 3, y: y - 3, width: 6, height: 6))
+                context.fill(marker, with: .color(.white))
+                context.stroke(marker, with: ink, lineWidth: 1.5)
+            }
         }
         .frame(maxWidth: .infinity)
         .frame(height: 56)
-        .help(summary)
+        .overlay {
+            GeometryReader { proxy in
+                Color.clear.contentShape(Rectangle())
+                    .onContinuousHover { phase in
+                        guard case let .active(location) = phase, proxy.size.width > 18,
+                              let first = trend.points.first, let last = trend.points.last else {
+                            hoverFraction = nil
+                            return
+                        }
+                        let width = proxy.size.width - 18
+                        let x = location.x - 9
+                        // Include the endpoint markers, but never inspect the future.
+                        hoverFraction = x >= first.x * width - 3 && x <= last.x * width + 3
+                            ? Double(x / width) : nil
+                    }
+                if let selected {
+                    reading(selected)
+                        .frame(maxWidth: .infinity, alignment: selected.x < 0.5 ? .trailing : .leading)
+                        .allowsHitTesting(false)
+                }
+            }
+        }
+        .onDisappear { hoverFraction = nil }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(summary))
+    }
+
+    private func reading(_ point: UsageTrend.Point) -> some View {
+        let delta = (point.deviation * 10).rounded() / 10
+        let sign = delta > 0 ? "+" : "−"
+        let comparison = delta == 0 ? "On pace" : "\(sign)\(formatted(abs(delta))) pp vs pace"
+        let tint: Color = delta == 0 ? .secondary : (delta > 0
+            ? (colorScheme == .dark ? .green : Color(red: 0.02, green: 0.45, blue: 0.19))
+            : (colorScheme == .dark ? .red : Color(red: 0.78, green: 0.12, blue: 0.1)))
+        return VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 6) {
+                Text(ResetTimeFormatter.string(point.date, now: now))
+                Text("\(formatted(point.remaining))% left").bold()
+            }
+            Text(comparison).foregroundStyle(tint).fontWeight(.semibold)
+        }
+        .font(.caption.monospacedDigit())
+        .lineLimit(1)
+        .minimumScaleFactor(0.8)
+        .padding(.horizontal, 7)
+        .frame(width: 116, height: 40, alignment: .leading)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 7))
+        .overlay(RoundedRectangle(cornerRadius: 7).stroke(.secondary.opacity(0.25)))
+        .shadow(color: .black.opacity(0.12), radius: 3, y: 1)
     }
 
     private var speedometer: some View {

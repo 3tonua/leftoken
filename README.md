@@ -48,7 +48,9 @@ and keep Antigravity running to see its limits. To see the welcome window again,
   the dial and popover use the average since the window began, marked **Avg** when the start is known.
   The forecast appears only once a recent rate is available.
 - Each chart shows remaining quota (0–100%) over the full window, from its start to reset.
-  The dot marks the latest reading. Hover for the measured interval and change in quota.
+  The dot marks the latest reading. The dashed line shows steady spending from 100% to 0% at reset.
+  Above it, you have more quota left than scheduled. Below it, you have less.
+  Hover for the measured interval, change in quota and comparison with steady spending.
   Charts need a known reset and two distinct readings. The line connects observations,
   so changes during sleep or offline periods may have happened anywhere between readings.
 - **Budget** shows how fast you can spend the remaining quota until reset. It uses the same

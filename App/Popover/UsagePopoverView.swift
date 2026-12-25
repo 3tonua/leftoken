@@ -231,7 +231,10 @@ private struct WindowRow: View {
         let step = window.kind == .daily ? 4 : 1
         let unit = window.kind == .weekly ? "d" : "h"
         let duration = TimeRemainingFormatter.string(until: fetchedAt, now: trend.start)
-        let summary = "Remaining over \(duration): \(formatted(trend.initialRemaining))% → \(formatted(window.remainingPercent))%. Time since window start."
+        var summary = "Remaining over \(duration): \(formatted(trend.initialRemaining))% → \(formatted(window.remainingPercent))%. Time since window start."
+        if let expected = window.expectedRemainingPercent(now: fetchedAt) {
+            summary += "\nDashed line: \(formatted(expected))% left at a steady pace. \(paceText(expected: expected))."
+        }
         return Canvas { context, size in
             let width = size.width - 18
             let height = size.height - 19
@@ -246,6 +249,12 @@ private struct WindowRow: View {
             grid.move(to: CGPoint(x: 9, y: height + 4))
             grid.addLine(to: CGPoint(x: width + 9, y: height + 4))
             context.stroke(grid, with: .color(.secondary.opacity(0.22)), lineWidth: 0.7)
+            // Anchor the reference to the whole window, even when history starts late.
+            var pace = Path()
+            pace.move(to: CGPoint(x: 9, y: 4))
+            pace.addLine(to: CGPoint(x: width + 9, y: height + 4))
+            context.stroke(pace, with: .color(.primary.opacity(0.48)),
+                           style: StrokeStyle(lineWidth: 1, lineCap: .round, dash: [4, 4]))
             var line = Path()
             for (index, point) in trend.points.enumerated() {
                 let position = CGPoint(x: 9 + point.x * width, y: 4 + point.y * height)

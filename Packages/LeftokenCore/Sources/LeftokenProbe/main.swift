@@ -46,6 +46,7 @@ do {
         let (status, body) = switch id {
         case .claude: try await ClaudeProvider.fetchRawUsage()
         case .codex: try await CodexProvider.fetchRawUsage()
+        case .grok: try await GrokProvider.fetchRawUsage()
         case .antigravity: try await AntigravityProvider.fetchRaw(
             args.contains("--status") ? "GetUserStatus" : "RetrieveUserQuotaSummary")
         }
@@ -59,6 +60,7 @@ do {
         let provider: any Provider = switch id {
         case .claude: ClaudeProvider()
         case .codex: CodexProvider()
+        case .grok: GrokProvider()
         case .antigravity: AntigravityProvider(
             pool: args.contains("--gemini") ? .gemini : .claudeGPT)
         }

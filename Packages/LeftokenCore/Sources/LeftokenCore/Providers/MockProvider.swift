@@ -30,6 +30,10 @@ public struct MockProvider: Provider {
                 UsageWindow(kind: .fiveHour, remainingPercent: 15, resetsAt: now + 40 * 60),
                 UsageWindow(kind: .weekly, remainingPercent: 64, resetsAt: now + 5 * day),
             ], fetchedAt: now, planName: "Plus")
+        case .grok:
+            return UsageSnapshot(provider: id, windows: [
+                UsageWindow(kind: .weekly, remainingPercent: 57, resetsAt: now + 4 * day),
+            ], fetchedAt: now, planName: "Premium")
         case .antigravity:
             // Single-window provider → one continuous arc.
             return UsageSnapshot(provider: id, windows: [

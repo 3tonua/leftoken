@@ -8,6 +8,7 @@ enum ProviderFactory {
         switch id {
         case .claude: return ClaudeProvider(keychainAccess: settings.claudeKeychainAccess)
         case .codex: return CodexProvider()
+        case .grok: return GrokProvider()
         case .antigravity: return AntigravityProvider(pool: settings.antigravityPool)
         }
     }
@@ -22,6 +23,7 @@ enum ProviderLogo: String, CaseIterable, Identifiable {
     case openai
     case antigravity
     case gemini
+    case grok
 
     var id: String { rawValue }
 
@@ -33,10 +35,11 @@ enum ProviderLogo: String, CaseIterable, Identifiable {
         case .openai: "OpenAI"
         case .antigravity: "Antigravity"
         case .gemini: "Gemini"
+        case .grok: "Grok"
         }
     }
 
-    /// The style actually used: logos without a color version (OpenAI) are drawn monochrome
+    /// The style actually used: logos without a color version (OpenAI and Grok) are drawn monochrome
     /// (matching the menu bar) when the color style is selected.
     func effectiveStyle(_ style: IconStyle, bundle: Bundle = .main) -> IconStyle {
         style == .color && bundle.image(forResource: "\(rawValue)-color") == nil ? .monochrome : style
@@ -54,6 +57,7 @@ extension ProviderID {
         switch self {
         case .claude: [.claudeCode, .claude]
         case .codex: [.codex, .openai]
+        case .grok: [.grok]
         case .antigravity: [.antigravity, .gemini]
         }
     }

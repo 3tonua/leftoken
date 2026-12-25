@@ -26,6 +26,8 @@ enum DemoRenderer {
                 try png(rep).write(to: frames.appendingPathComponent(String(format: "%03d.png", index)))
             }
             try png(StyleSheet.render()).write(to: directory.appendingPathComponent("styles.png"))
+            let grok = StyleSheet.render(providers: [.claude, .codex, .grok])
+            try png(grok).write(to: directory.appendingPathComponent("grok.png"))
             // Not in the README: the number switched to the weekly limit (small W), with and without the time.
             try png(StyleSheet.render(StyleSheet.weeklyRows)).write(to: directory.appendingPathComponent("number-weekly.png"))
             // Not in the README: for checking how an expired sign-in reads.
@@ -351,12 +353,12 @@ private enum StyleSheet {
         }
     }
 
-    static func render(_ rows: [Row] = rows) -> NSBitmapImageRep {
+    static func render(_ rows: [Row] = rows, providers: [ProviderID] = [.claude, .codex, .antigravity]) -> NSBitmapImageRep {
         let labelWidth: CGFloat = 150, barWidth: CGFloat = 205, barHeight: CGFloat = 24, gap: CGFloat = 14, pad: CGFloat = 16
         let size = NSSize(width: pad * 2 + labelWidth + (barWidth + gap) * 2 - gap,
                           height: pad * 2 + CGFloat(rows.count) * (barHeight + gap) - gap)
         let now = Date.now
-        let snapshots = ProviderID.allCases.map { id -> UsageSnapshot in
+        let snapshots = providers.prefix(AppSettings.maxProviders).map { id -> UsageSnapshot in
             var snapshot = MockProvider.demoSnapshot(for: id, now: now)
             if id == .antigravity { // show the two-window form the real adapter returns
                 snapshot.windows = [UsageWindow(kind: .fiveHour, remainingPercent: 100, resetsAt: nil)] + snapshot.windows

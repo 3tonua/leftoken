@@ -73,7 +73,7 @@ struct WelcomeView: View {
 
     private var tools: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Show in the menu bar")
+            Text("Show in the menu bar (up to \(AppSettings.maxProviders))")
                 .font(.headline)
             ForEach(ProviderID.allCases) { id in
                 let detection = detections.first { $0.id == id }

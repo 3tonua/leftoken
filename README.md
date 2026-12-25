@@ -5,7 +5,7 @@ The name says what it shows: how much of your tokens is **left**. (Formerly Metr
 
 <p align="center"><img src="docs/demo.gif" width="660" alt="A working day in the menu bar: three Leftoken rings drain and reset, with Claude's popover open"></p>
 
-Supports **Claude Code**, **Codex** and **Antigravity**.
+Supports **Claude Code**, **Codex**, **Antigravity** and **Grok**. Choose up to three at once.
 
 ## Why
 
@@ -47,7 +47,7 @@ and keep Antigravity running to see its limits. To see the welcome window again,
 - Once a window's reset time passes it shows as full, even before Leftoken has fetched new numbers.
 <p align="center"><img src="docs/styles.png" width="536" alt="Display options on a dark and a light menu bar: status ring, color logos, monochrome ring, number with color logos, monochrome number, number with the time until reset"></p>
 
-- Each tool can show one of two logos: Claude Code or Claude, Codex or OpenAI, Antigravity or Gemini.
+- Three tools offer a choice of logos: Claude Code or Claude, Codex or OpenAI, Antigravity or Gemini.
 - The tool logo in the center can be monochrome (following the menu bar, or forced dark or light) or in color. Set this in Settings.
 - Prefer numbers? Turn on **Show remaining as a number**: the icon becomes the logo plus the % left (colored by
   status), with or without the % sign. Pick whether it shows the 5-hour or the weekly limit; with the 5-hour one,
@@ -82,6 +82,12 @@ As of 0.5.2, Codex requests only go to `https://chatgpt.com` or `https://chat.op
 `/backend-api/wham/usage`. Leftoken rejects redirects and custom servers. If you see **Unsupported Codex server**,
 check the top-level `chatgpt_base_url` in Codex’s `config.toml`. Leftoken never edits that file.
 
+Grok uses the personal Grok CLI sign-in in `~/.grok/auth.json` and only contacts
+`https://cli-chat-proxy.grok.com/v1/billing?format=credits`, with redirects disabled.
+The single ring shows the weekly allowance shared by Grok and Grok Build. It excludes prepaid credits
+and monthly additional spending. For a fresh unified week with matching active billing dates and no
+reported usage fields, Leftoken interprets the omitted percentage as zero used.
+
 Antigravity is read from the app's own local server on `127.0.0.1`, so it only updates while Antigravity is running.
 Leftoken tries HTTPS first and supports local HTTP on versions such as 2.42 when TLS fails.
 It never follows redirects for these requests or uses Antigravity's Google sign-in.
@@ -106,6 +112,8 @@ is fixed (or click Refresh).
 - **Keychain access needed** (only with **Ask macOS for access**). Click Refresh and choose **Always Allow** in the
   macOS prompt. Claude Code rewrites its Keychain item when it renews its sign-in, which undoes an earlier Always Allow;
   Leftoken then waits for your click instead of showing the prompt by itself. The default setting avoids this.
+- **Grok sign-in missing or expired.** Run `grok login --oauth` in Terminal with your personal account,
+  then click Refresh. Compare the weekly reading with [Grok Billing](https://grok.com/dashboard/billing).
 - **Antigravity is not running.** Its limits come from the running app; open Antigravity.
 - **No icons in the menu bar.** On a MacBook with a notch, macOS hides menu bar icons that don't fit beside it,
   without telling you. Make room: quit or hide other menu bar apps, or show fewer tools in Settings. ⌘-drag icons

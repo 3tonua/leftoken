@@ -59,6 +59,8 @@ public struct ProviderDetection: Sendable {
         switch id {
         case .claude: claude()
         case .codex: codex()
+        case .grok:
+            grok()
         case .antigravity: antigravity()
         }
     }
@@ -69,6 +71,11 @@ public struct ProviderDetection: Sendable {
         let reader = ClaudeCredentialsReader(environment: environment, homeDirectory: homeDirectory)
         let found = FileManager.default.fileExists(atPath: reader.credentialsFileURL.path) || claudeKeychainItemExists()
         return Result(id: .claude, isFound: found, note: found ? nil : ClaudeProvider.signInHint)
+    }
+
+    private func grok() -> Result {
+        let found = FileManager.default.fileExists(atPath: GrokProvider.authFile(in: homeDirectory).path)
+        return Result(id: .grok, isFound: found, note: found ? nil : GrokProvider.signInHint)
     }
 
     private func codex() -> Result {

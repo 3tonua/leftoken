@@ -103,15 +103,18 @@ struct SettingsView: View {
 
     private var menuBar: some View {
         Section {
-            ForEach(ProviderID.allCases) { id in
-                Toggle(id.displayName, isOn: Binding(
-                    get: { settings.isEnabled(id) },
-                    set: { settings.setEnabled(id, $0) }
-                ))
-                .disabled(settings.isEnabled(id)
-                          ? !ProviderSelection.canDisable(id, in: settings.enabledProviders)
-                          : settings.enabledProviders.count >= AppSettings.maxProviders)
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), alignment: .leading), count: 2), spacing: 10) {
+                ForEach(ProviderID.allCases) { id in
+                    Toggle(id.displayName, isOn: Binding(
+                        get: { settings.isEnabled(id) },
+                        set: { settings.setEnabled(id, $0) }
+                    ))
+                    .disabled(settings.isEnabled(id)
+                              ? !ProviderSelection.canDisable(id, in: settings.enabledProviders)
+                              : settings.enabledProviders.count >= AppSettings.maxProviders)
+                }
             }
+            .toggleStyle(.checkbox)
             Picker("Refresh every", selection: $settings.pollMinutes) {
                 ForEach(AppSettings.pollIntervalChoices, id: \.self) { Text("\($0) min").tag($0) }
             }
@@ -124,7 +127,7 @@ struct SettingsView: View {
 
     private var logos: some View {
         Section("Logos") {
-            ForEach(ProviderID.allCases) { id in
+            ForEach(ProviderID.allCases.filter { $0.logoChoices.count > 1 }) { id in
                 Picker(id.displayName, selection: Binding(
                     get: { settings.logo(for: id) },
                     set: { settings.setLogo($0, for: id) }

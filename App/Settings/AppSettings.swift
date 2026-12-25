@@ -7,7 +7,7 @@ import Observation
 @Observable
 final class AppSettings {
     static let shared = AppSettings()
-    static let maxProviders = 3
+    static let maxProviders = ProviderSelection.maximum
     static let pollIntervalChoices = [1, 2, 3, 5]
     /// Percent left at which to notify; 0 = off.
     static let alertThresholdChoices = [5, 10, 15, 20]
@@ -152,7 +152,7 @@ final class AppSettings {
 
     func selectProviders(_ ids: [ProviderID]) {
         guard !ids.isEmpty else { return }
-        enabledProviders = ids
+        enabledProviders = ProviderSelection(stored: ids.map(\.rawValue)).ids
     }
 
     func setEnabled(_ id: ProviderID, _ enabled: Bool) {

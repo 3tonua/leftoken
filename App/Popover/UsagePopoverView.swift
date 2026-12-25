@@ -221,18 +221,18 @@ private struct WindowRow: View {
             }
             .font(.caption)
             .foregroundStyle(.secondary)
-            if fresh, let trend {
-                historyChart(trend)
+            if fresh, let trend, let reset = window.resetsAt {
+                historyChart(trend, reset: reset)
             }
         }
     }
 
-    private func historyChart(_ trend: UsageTrend) -> some View {
+    private func historyChart(_ trend: UsageTrend, reset: Date) -> some View {
         let divisions = window.kind == .weekly ? 7 : (window.kind == .daily ? 6 : 5)
-        let step = window.kind == .daily ? 4 : 1
-        let unit = window.kind == .weekly ? "d" : "h"
+        let interval = window.kind.duration / Double(divisions)
+        let weekly = window.kind == .weekly
         let duration = TimeRemainingFormatter.string(until: fetchedAt, now: trend.start)
-        var summary = "Remaining over \(duration): \(formatted(trend.initialRemaining))% → \(formatted(window.remainingPercent))%. Time since window start."
+        var summary = "Remaining over \(duration): \(formatted(trend.initialRemaining))% → \(formatted(window.remainingPercent))%."
         if let expected = window.expectedRemainingPercent(now: fetchedAt) {
             summary += "\nDashed line: \(formatted(expected))% left at a steady pace. \(paceText(expected: expected))."
         }
@@ -245,8 +245,17 @@ private struct WindowRow: View {
                 let x = 9 + width * CGFloat(tick) / CGFloat(divisions)
                 grid.move(to: CGPoint(x: x, y: 4))
                 grid.addLine(to: CGPoint(x: x, y: height + 4))
-                let label = Text("\(tick * step)\(unit)").font(.caption2).foregroundColor(.secondary)
-                context.draw(label, at: CGPoint(x: x, y: size.height - 6))
+                // Use the same elapsed-time scale as the samples, including across DST changes.
+                let date = reset - Double(divisions - tick) * interval
+                let title = weekly
+                    ? date.formatted(.dateTime.weekday(.abbreviated))
+                    : String(format: "%02d:%02d", Calendar.current.component(.hour, from: date),
+                             Calendar.current.component(.minute, from: date))
+                let label = Text(verbatim: title).font(.caption2.monospacedDigit()).foregroundColor(.secondary)
+                let resolved = context.resolve(label)
+                let half = resolved.measure(in: size).width / 2
+                let center = min(max(x, half), size.width - half)
+                context.draw(resolved, at: CGPoint(x: center, y: size.height - 6))
             }
             grid.move(to: CGPoint(x: 9, y: height + 4))
             grid.addLine(to: CGPoint(x: width + 9, y: height + 4))

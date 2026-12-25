@@ -253,23 +253,35 @@ private struct WindowRow: View {
             var pace = Path()
             pace.move(to: CGPoint(x: 9, y: 4))
             pace.addLine(to: CGPoint(x: width + 9, y: height + 4))
-            context.stroke(pace, with: .color(.primary.opacity(0.48)),
-                           style: StrokeStyle(lineWidth: 1, lineCap: .round, dash: [4, 4]))
             var line = Path()
             for (index, point) in trend.points.enumerated() {
                 let position = CGPoint(x: 9 + point.x * width, y: 4 + point.y * height)
                 if index == 0 { line.move(to: position) } else { line.addLine(to: position) }
             }
+            if let first = trend.points.first, let last = trend.points.last {
+                // Close along the pace line only over the observed interval.
+                var area = line
+                area.addLine(to: CGPoint(x: 9 + last.x * width, y: 4 + last.x * height))
+                area.addLine(to: CGPoint(x: 9 + first.x * width, y: 4 + first.x * height))
+                area.closeSubpath()
+
+                // Clipping both triangles to the same path handles every crossing.
+                var shading = context
+                shading.clip(to: area, style: FillStyle(eoFill: true))
+                var above = pace
+                above.addLine(to: CGPoint(x: 9 + width, y: 4))
+                above.closeSubpath()
+                var below = pace
+                below.addLine(to: CGPoint(x: 9, y: 4 + height))
+                below.closeSubpath()
+                shading.fill(above, with: .color(.green.opacity(0.36)))
+                shading.fill(below, with: .color(.red.opacity(0.36)))
+            }
+            context.stroke(pace, with: .color(.primary.opacity(0.48)),
+                           style: StrokeStyle(lineWidth: 1, lineCap: .round, dash: [4, 4]))
             let ink = GraphicsContext.Shading.color(Color.accentColor)
             context.stroke(line, with: ink, style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
             if let end = line.currentPoint {
-                if let first = trend.points.first {
-                    var area = line
-                    area.addLine(to: CGPoint(x: end.x, y: height + 4))
-                    area.addLine(to: CGPoint(x: 9 + first.x * width, y: height + 4))
-                    area.closeSubpath()
-                    context.fill(area, with: .color(Color.accentColor.opacity(0.10)))
-                }
                 context.fill(Path(ellipseIn: CGRect(x: end.x - 2.5, y: end.y - 2.5, width: 5, height: 5)), with: ink)
             }
         }

@@ -15,7 +15,7 @@ struct UsageHistoryTests {
         return snapshot
     }
 
-    @Test func trendUsesMeasurementTimesAndCentersFlatSeries() throws {
+    @Test func trendUsesFullWindowAndAbsolutePercentage() throws {
         var history = UsageHistory()
         let first = snapshot(0, 80)
         _ = history.record(first, pool: nil)
@@ -26,10 +26,30 @@ struct UsageHistoryTests {
         let short = try #require(history.trend(for: .fiveHour, snapshot: latest))
         #expect(short.start == start)
         #expect(short.initialRemaining == 80)
-        #expect(short.points.map(\.x) == [0, 0.25, 1])
-        #expect(short.points.map(\.y) == [0, 0.75, 1])
+        #expect(short.points.map(\.x) == [0, 2.0 / 300, 8.0 / 300])
+        #expect(short.points.map(\.y) == [0.2, 0.23, 0.24])
         let weekly = try #require(history.trend(for: .weekly, snapshot: latest))
-        #expect(weekly.points.map(\.y) == [0.5, 0.5, 0.5])
+        #expect(weekly.points.first?.x == 2.0 / 7)
+        #expect(weekly.points.allSatisfy { $0.y == 0.2 })
+    }
+
+    @Test func trendOutlivesRateSamplesAcrossLaunches() throws {
+        var history = UsageHistory()
+        _ = history.record(snapshot(0, 98), pool: nil)
+        history.prune(at: start + 4 * 3600)
+        let late = snapshot(299, 25, weekly: 76)
+        #expect(history.record(late, pool: nil)[.fiveHour] == nil)
+        let short = try #require(history.trend(for: .fiveHour, snapshot: late))
+        #expect(short.points.map(\.x) == [0, 299.0 / 300])
+        let data = try PropertyListEncoder().encode(history)
+        var restored = try PropertyListDecoder().decode(UsageHistory.self, from: data)
+        restored.prune(at: start + 4 * 86400)
+        let next = snapshot(4 * 1440, 100, weekly: 21)
+        #expect(restored.record(next, pool: nil)[.weekly] == nil)
+        let weekly = try #require(restored.trend(for: .weekly, snapshot: next))
+        #expect(weekly.points.first?.x == 2.0 / 7)
+        #expect(weekly.points.last?.x == 6.0 / 7)
+        #expect(restored.trend(for: .fiveHour, snapshot: next) == nil)
     }
 
     @Test func trendRespectsWindowAndAccountBoundaries() {
@@ -279,6 +299,8 @@ struct UsageHistoryTests {
         var trimmed = try PropertyListDecoder().decode(UsageHistory.self, from: bytes)
         #expect(trimmed.record(snapshot(1500, 50, weekly: 56), pool: nil)[.weekly]?.value == 24)
         _ = UsageStore(providers: [], historyDefaults: defaults, historyNow: start + 28 * 3600)
+        #expect(defaults.object(forKey: key) != nil)
+        _ = UsageStore(providers: [], historyDefaults: defaults, historyNow: start + 5 * 86400)
         #expect(defaults.object(forKey: key) == nil)
     }
 
@@ -293,7 +315,7 @@ struct UsageHistoryTests {
         let store = UsageStore(providers: [], historyDefaults: defaults, historyNow: start)
         store.pruneHistories(at: start + 86400)
         #expect(defaults.data(forKey: key) != nil)
-        store.pruneHistories(at: start + 86401)
+        store.pruneHistories(at: start + 5 * 86400)
         #expect(defaults.object(forKey: key) == nil)
     }
 

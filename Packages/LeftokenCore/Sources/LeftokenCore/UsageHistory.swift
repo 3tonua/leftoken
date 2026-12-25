@@ -87,9 +87,15 @@ struct UsageHistory: Codable {
         private static let shortGap: TimeInterval = 600
         var reset: Date?
         var samples: [Sample] = []
+        // Older caches only contain rate samples. Seed the chart before pruning those.
+        var chart: [Sample]?
+        var count: Int { samples.count + (chart?.count ?? 0) }
 
         mutating func prune(_ kind: WindowKind, at date: Date) {
             let start = reset.map { $0 - kind.duration } ?? .distantPast
+            if chart == nil { chart = samples }
+            let chartStart = max(start, date - kind.duration)
+            chart?.removeAll { $0.date < chartStart || $0.date > date }
             // Keep candidates just outside five minutes for sparse or delayed polls.
             let cutoff = max(start, date - (kind.isShort ? Self.shortGap : kind.lookback))
             samples.removeAll { $0.date < cutoff || $0.date > date }
@@ -97,15 +103,18 @@ struct UsageHistory: Codable {
 
         mutating func record(_ window: UsageWindow, at date: Date) -> UsageRate? {
             let kind = window.kind
-            if let last = samples.last {
+            if let last = chart?.last ?? samples.last {
                 let gap = date.timeIntervalSince(last.date)
                 // Allow minor jitter in provider reset timestamps.
                 let earlyReset = ResetReminder.isEarlyReset(
                     previousRemaining: last.remaining, previousReset: reset,
                     currentRemaining: window.remainingPercent, fetchedAt: date
                 )
-                if earlyReset || gap < 0 || (kind.isShort && gap >= Self.shortGap)
+                if earlyReset || gap < 0
                     || reset.map({ $0 <= date || abs($0.timeIntervalSince(window.resetsAt ?? date)) > 60 }) == true {
+                    chart = []
+                    samples.removeAll()
+                } else if kind.isShort && gap >= Self.shortGap {
                     samples.removeAll()
                 }
             }
@@ -117,7 +126,16 @@ struct UsageHistory: Codable {
                date.timeIntervalSince(samples[samples.count - 2].date) < 120 {
                 samples.removeLast()
             }
-            samples.append(Sample(date: date, remaining: window.remainingPercent))
+            let sample = Sample(date: date, remaining: window.remainingPercent)
+            samples.append(sample)
+            // Preserve the first reading and the latest one per time bucket (~500 per window).
+            let bucket = max(60, kind.duration / 504)
+            if let last = chart?.last,
+               last.date == date || ((chart?.count ?? 0) > 1 &&
+                   floor(last.date.timeIntervalSince1970 / bucket) == floor(date.timeIntervalSince1970 / bucket)) {
+                chart?.removeLast()
+            }
+            chart?.append(sample)
             let first: Sample?
             if kind.isShort {
                 let target = date - kind.lookback
@@ -148,12 +166,12 @@ struct UsageHistory: Codable {
     mutating func prune(at date: Date) -> Bool {
         var changed = false
         for kind in Array(series.keys) {
-            let count = series[kind]?.samples.count
+            let count = series[kind]?.count
             series[kind]?.prune(kind, at: date)
-            if let entry = series[kind], entry.samples.isEmpty || (entry.reset ?? .distantFuture) <= date {
+            if let entry = series[kind], entry.count == 0 || (entry.reset ?? .distantFuture) <= date {
                 series[kind] = nil
             }
-            if count != series[kind]?.samples.count { changed = true }
+            if count != series[kind]?.count { changed = true }
         }
         return changed
     }
@@ -167,19 +185,14 @@ struct UsageHistory: Codable {
     func trend(for kind: WindowKind, snapshot: UsageSnapshot) -> UsageTrend? {
         // A fetch without account information may have left a verified cache untouched.
         guard owner == snapshot.historyAccount?.fingerprint(salt: salt),
-              let samples = series[kind]?.samples, let first = samples.first, let last = samples.last,
-              last.date == snapshot.fetchedAt, last.remaining == snapshot.window(kind)?.remainingPercent,
+              let window = snapshot.window(kind), let reset = window.resetsAt,
+              let samples = series[kind]?.chart, let first = samples.first, let last = samples.last,
+              last.date == snapshot.fetchedAt, last.remaining == window.remainingPercent,
               last.date > first.date else { return nil }
-        let duration = last.date.timeIntervalSince(first.date)
-        let values = samples.map(\.remaining)
-        let low = values.min() ?? first.remaining
-        let high = values.max() ?? first.remaining
-        // Keep flat lines centered and avoid magnifying tiny rounding corrections.
-        let span = max(1, high - low)
-        let middle = (high + low) / 2
+        let origin = reset - kind.duration
         let points = samples.map {
-            UsageTrend.Point(x: $0.date.timeIntervalSince(first.date) / duration,
-                             y: 0.5 + (middle - $0.remaining) / span)
+            UsageTrend.Point(x: $0.date.timeIntervalSince(origin) / kind.duration,
+                             y: (100 - $0.remaining) / 100)
         }
         return UsageTrend(points: points, start: first.date, initialRemaining: first.remaining)
     }

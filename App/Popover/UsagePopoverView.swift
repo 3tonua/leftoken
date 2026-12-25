@@ -191,10 +191,6 @@ private struct WindowRow: View {
             HStack(alignment: .firstTextBaseline) {
                 Text(window.kind.displayName).font(.subheadline)
                 Spacer()
-                if fresh, let trend {
-                    sparkline(trend)
-                    Spacer()
-                }
                 Text("\(Int(current.remainingPercent.rounded()))% left")
                     .font(.subheadline.monospacedDigit().weight(.semibold))
             }
@@ -224,26 +220,52 @@ private struct WindowRow: View {
             }
             .font(.caption)
             .foregroundStyle(.secondary)
+            if fresh, let trend {
+                historyChart(trend)
+            }
         }
     }
 
-    private func sparkline(_ trend: UsageTrend) -> some View {
+    private func historyChart(_ trend: UsageTrend) -> some View {
+        let divisions = window.kind == .weekly ? 7 : (window.kind == .daily ? 6 : 5)
+        let step = window.kind == .daily ? 4 : 1
+        let unit = window.kind == .weekly ? "d" : "h"
         let duration = TimeRemainingFormatter.string(until: fetchedAt, now: trend.start)
-        let summary = "Remaining over \(duration): \(formatted(trend.initialRemaining))% → \(formatted(window.remainingPercent))%"
+        let summary = "Remaining over \(duration): \(formatted(trend.initialRemaining))% → \(formatted(window.remainingPercent))%. Time since window start."
         return Canvas { context, size in
+            let width = size.width - 18
+            let height = size.height - 19
+            var grid = Path()
+            for tick in 0...divisions {
+                let x = 9 + width * CGFloat(tick) / CGFloat(divisions)
+                grid.move(to: CGPoint(x: x, y: 4))
+                grid.addLine(to: CGPoint(x: x, y: height + 4))
+                let label = Text("\(tick * step)\(unit)").font(.caption2).foregroundColor(.secondary)
+                context.draw(label, at: CGPoint(x: x, y: size.height - 6))
+            }
+            grid.move(to: CGPoint(x: 9, y: height + 4))
+            grid.addLine(to: CGPoint(x: width + 9, y: height + 4))
+            context.stroke(grid, with: .color(.secondary.opacity(0.22)), lineWidth: 0.7)
             var line = Path()
             for (index, point) in trend.points.enumerated() {
-                let position = CGPoint(x: 2 + point.x * (size.width - 4), y: 2 + point.y * (size.height - 4))
+                let position = CGPoint(x: 9 + point.x * width, y: 4 + point.y * height)
                 if index == 0 { line.move(to: position) } else { line.addLine(to: position) }
             }
             let ink = GraphicsContext.Shading.color(Color.accentColor)
             context.stroke(line, with: ink, style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
             if let end = line.currentPoint {
-                context.fill(Path(ellipseIn: CGRect(x: end.x - 2, y: end.y - 2, width: 4, height: 4)), with: ink)
+                if let first = trend.points.first {
+                    var area = line
+                    area.addLine(to: CGPoint(x: end.x, y: height + 4))
+                    area.addLine(to: CGPoint(x: 9 + first.x * width, y: height + 4))
+                    area.closeSubpath()
+                    context.fill(area, with: .color(Color.accentColor.opacity(0.10)))
+                }
+                context.fill(Path(ellipseIn: CGRect(x: end.x - 2.5, y: end.y - 2.5, width: 5, height: 5)), with: ink)
             }
         }
-        .frame(width: 88, height: 14)
-        .alignmentGuide(.firstTextBaseline) { $0.height - 3 }
+        .frame(maxWidth: .infinity)
+        .frame(height: 56)
         .help(summary)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(summary))

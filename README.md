@@ -47,6 +47,10 @@ and keep Antigravity running to see its limits. To see the welcome window again,
   Hover over it to see the actual sample period. Until there are 3 minutes or 3 hours of data respectively,
   the dial and popover use the average since the window began, marked **Avg** when the start is known.
   The forecast appears only once a recent rate is available.
+- Each chart shows remaining quota (0–100%) over the full window, from its start to reset.
+  The dot marks the latest reading. Hover for the measured interval and change in quota.
+  Charts need a known reset and two distinct readings. The line connects observations,
+  so changes during sleep or offline periods may have happened anywhere between readings.
 - **Budget** shows how fast you can spend the remaining quota until reset. It uses the same
   measurement time as the forecast and the adaptive dial. Green means within budget,
   yellow up to 25% over, red more than 25% over. Gray means no measured change or no budget yet.
@@ -94,8 +98,9 @@ Leftoken reads your existing sign-ins (for example, Claude Code's token in the K
 **only on your Mac**, and sends them only to that tool's own usage endpoint. It never stores your tokens and never sends them anywhere else.
 It also never refreshes or changes them, so it cannot sign you out of your tools.
 
-For the speedometer, Leftoken keeps up to 24 hours of measurements in local preferences per tool
-(percentages, timestamps, reset times, plan and quota pool). Startup and automatic polling prune older
+Leftoken keeps recent rate samples (up to 24 hours) and chart readings for the current quota
+window (up to five hours, a day or a week) in local preferences per tool.
+These include percentages, timestamps, reset times, plan and quota pool. Startup and automatic polling prune older
 readings even for disabled tools. To keep accounts separate, Leftoken stores a salted fingerprint
 derived from the local sign-in or the existing Antigravity status response. For Claude Code, it reads
 the account and organization UUIDs from the local Claude configuration. No email address or raw

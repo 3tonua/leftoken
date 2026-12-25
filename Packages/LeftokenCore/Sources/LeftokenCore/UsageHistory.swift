@@ -64,6 +64,17 @@ extension UsageWindow {
     }
 }
 
+/// Coordinates in the unit square, with time increasing to the right.
+public struct UsageTrend: Sendable {
+    public struct Point: Sendable {
+        public let x: Double
+        public let y: Double
+    }
+    public let points: [Point]
+    public let start: Date
+    public let initialRemaining: Double
+}
+
 /// Only successful measurements enter this cache. Keep one series per limit so
 /// a five-hour reset never discards the weekly baseline.
 struct UsageHistory: Codable {
@@ -152,6 +163,26 @@ struct UsageHistory: Codable {
     private var series: [WindowKind: Series] = [:]
 
     init() {}
+
+    func trend(for kind: WindowKind, snapshot: UsageSnapshot) -> UsageTrend? {
+        // A fetch without account information may have left a verified cache untouched.
+        guard owner == snapshot.historyAccount?.fingerprint(salt: salt),
+              let samples = series[kind]?.samples, let first = samples.first, let last = samples.last,
+              last.date == snapshot.fetchedAt, last.remaining == snapshot.window(kind)?.remainingPercent,
+              last.date > first.date else { return nil }
+        let duration = last.date.timeIntervalSince(first.date)
+        let values = samples.map(\.remaining)
+        let low = values.min() ?? first.remaining
+        let high = values.max() ?? first.remaining
+        // Keep flat lines centered and avoid magnifying tiny rounding corrections.
+        let span = max(1, high - low)
+        let middle = (high + low) / 2
+        let points = samples.map {
+            UsageTrend.Point(x: $0.date.timeIntervalSince(first.date) / duration,
+                             y: 0.5 + (middle - $0.remaining) / span)
+        }
+        return UsageTrend(points: points, start: first.date, initialRemaining: first.remaining)
+    }
 
     mutating func record(_ snapshot: UsageSnapshot, pool: AntigravityPool?) -> [WindowKind: UsageRate] {
         // A quota response can outlive the optional account lookup. Leave verified

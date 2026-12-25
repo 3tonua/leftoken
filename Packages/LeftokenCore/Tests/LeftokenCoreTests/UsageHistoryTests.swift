@@ -15,6 +15,40 @@ struct UsageHistoryTests {
         return snapshot
     }
 
+    @Test func trendUsesMeasurementTimesAndCentersFlatSeries() throws {
+        var history = UsageHistory()
+        let first = snapshot(0, 80)
+        _ = history.record(first, pool: nil)
+        #expect(history.trend(for: .fiveHour, snapshot: first) == nil)
+        _ = history.record(snapshot(2, 77), pool: nil)
+        let latest = snapshot(8, 76)
+        _ = history.record(latest, pool: nil)
+        let short = try #require(history.trend(for: .fiveHour, snapshot: latest))
+        #expect(short.start == start)
+        #expect(short.initialRemaining == 80)
+        #expect(short.points.map(\.x) == [0, 0.25, 1])
+        #expect(short.points.map(\.y) == [0, 0.75, 1])
+        let weekly = try #require(history.trend(for: .weekly, snapshot: latest))
+        #expect(weekly.points.map(\.y) == [0.5, 0.5, 0.5])
+    }
+
+    @Test func trendRespectsWindowAndAccountBoundaries() {
+        var history = UsageHistory()
+        _ = history.record(snapshot(0, 80), pool: nil)
+        let next = snapshot(5, 100, reset: 18300)
+        _ = history.record(next, pool: nil)
+        #expect(history.trend(for: .fiveHour, snapshot: next) == nil)
+        #expect(history.trend(for: .weekly, snapshot: next) != nil)
+        var unknown = next
+        unknown.historyAccount = nil
+        _ = history.record(unknown, pool: nil)
+        #expect(history.trend(for: .weekly, snapshot: unknown) == nil)
+        var other = snapshot(6, 95)
+        other.historyAccount = HistoryAccount("other")
+        _ = history.record(other, pool: nil)
+        #expect(history.trend(for: .weekly, snapshot: other) == nil)
+    }
+
     @Test func slidingRateAndManualRefresh() {
         var history = UsageHistory()
         #expect(history.record(snapshot(0, 80), pool: nil).isEmpty)

@@ -24,7 +24,8 @@ struct UsagePopoverView: View {
                     ForEach(snapshot.windows, id: \.kind) { window in
                         WindowRow(window: window, now: fixedNow ?? context.date,
                                   fetchedAt: snapshot.fetchedAt, isStale: state.isStale,
-                                  recentRate: state.rates[window.kind])
+                                  recentRate: state.rates[window.kind],
+                                  trend: store.trend(for: id, window: window.kind))
                     }
                     .opacity(state.isStale ? 0.5 : 1)
                 } else if state.lastError == nil {
@@ -175,6 +176,7 @@ private struct WindowRow: View {
     /// The last fetch failed: no projection from old numbers.
     let isStale: Bool
     let recentRate: UsageRate?
+    let trend: UsageTrend?
     private var rate: UsageRate? { recentRate ?? window.averageRate(fetchedAt: fetchedAt) }
     @Environment(\.colorScheme) private var colorScheme
 
@@ -189,6 +191,10 @@ private struct WindowRow: View {
             HStack(alignment: .firstTextBaseline) {
                 Text(window.kind.displayName).font(.subheadline)
                 Spacer()
+                if fresh, let trend {
+                    sparkline(trend)
+                    Spacer()
+                }
                 Text("\(Int(current.remainingPercent.rounded()))% left")
                     .font(.subheadline.monospacedDigit().weight(.semibold))
             }
@@ -219,6 +225,28 @@ private struct WindowRow: View {
             .font(.caption)
             .foregroundStyle(.secondary)
         }
+    }
+
+    private func sparkline(_ trend: UsageTrend) -> some View {
+        let duration = TimeRemainingFormatter.string(until: fetchedAt, now: trend.start)
+        let summary = "Remaining over \(duration): \(formatted(trend.initialRemaining))% → \(formatted(window.remainingPercent))%"
+        return Canvas { context, size in
+            var line = Path()
+            for (index, point) in trend.points.enumerated() {
+                let position = CGPoint(x: 2 + point.x * (size.width - 4), y: 2 + point.y * (size.height - 4))
+                if index == 0 { line.move(to: position) } else { line.addLine(to: position) }
+            }
+            let ink = GraphicsContext.Shading.color(Color.accentColor)
+            context.stroke(line, with: ink, style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
+            if let end = line.currentPoint {
+                context.fill(Path(ellipseIn: CGRect(x: end.x - 2, y: end.y - 2, width: 4, height: 4)), with: ink)
+            }
+        }
+        .frame(width: 88, height: 14)
+        .alignmentGuide(.firstTextBaseline) { $0.height - 3 }
+        .help(summary)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(summary))
     }
 
     private var speedometer: some View {

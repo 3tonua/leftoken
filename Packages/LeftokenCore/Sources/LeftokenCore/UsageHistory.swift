@@ -34,7 +34,7 @@ public struct UsageRate: Equatable, Sendable {
     }
 
     public func projection(for window: UsageWindow, fetchedAt: Date) -> UsageWindow.Projection? {
-        guard interval >= window.kind.minimum, value > 0, window.remainingPercent > 0,
+        guard interval >= window.kind.forecastMinimum, value > 0, window.remainingPercent > 0,
               let reset = window.resetsAt, reset > fetchedAt else {
             return nil
         }
@@ -45,8 +45,11 @@ public struct UsageRate: Equatable, Sendable {
 
 extension WindowKind {
     var rateUnit: TimeInterval { self == .weekly ? 86400 : 3600 }
-    fileprivate var lookback: TimeInterval { self == .weekly ? 86400 : 300 }
-    fileprivate var minimum: TimeInterval { self == .weekly ? 10800 : 180 }
+    fileprivate var recentMinimum: TimeInterval { self == .weekly ? 3600 : 3 * 60 }
+    fileprivate var recentTarget: TimeInterval { self == .weekly ? 2 * 3600 : 5 * 60 }
+    fileprivate var forecastMinimum: TimeInterval { self == .weekly ? 3 * 3600 : 15 * 60 }
+    fileprivate var forecastTarget: TimeInterval { self == .weekly ? 24 * 3600 : 30 * 60 }
+    fileprivate var retention: TimeInterval { self == .weekly ? forecastTarget : 35 * 60 }
 }
 
 extension UsageWindow {
@@ -64,6 +67,12 @@ extension UsageWindow {
     }
 }
 
+struct UsageRates: Sendable {
+    var recent: [WindowKind: UsageRate] = [:]
+    var forecast: [WindowKind: UsageRate] = [:]
+    var isEmpty: Bool { recent.isEmpty && forecast.isEmpty }
+}
+
 /// Only successful measurements enter this cache. Keep one series per limit so
 /// a five-hour reset never discards the weekly baseline.
 struct UsageHistory: Codable {
@@ -79,12 +88,11 @@ struct UsageHistory: Codable {
 
         mutating func prune(_ kind: WindowKind, at date: Date) {
             let start = reset.map { $0 - kind.duration } ?? .distantPast
-            // Keep candidates just outside five minutes for sparse or delayed polls.
-            let cutoff = max(start, date - (kind.isShort ? Self.shortGap : kind.lookback))
+            let cutoff = max(start, date - kind.retention)
             samples.removeAll { $0.date < cutoff || $0.date > date }
         }
 
-        mutating func record(_ window: UsageWindow, at date: Date) -> UsageRate? {
+        mutating func record(_ window: UsageWindow, at date: Date, rates: inout UsageRates) {
             let kind = window.kind
             if let last = samples.last {
                 let gap = date.timeIntervalSince(last.date)
@@ -107,24 +115,32 @@ struct UsageHistory: Codable {
                 samples.removeLast()
             }
             samples.append(Sample(date: date, remaining: window.remainingPercent))
-            let first: Sample?
-            if kind.isShort {
-                let target = date - kind.lookback
-                // Prefer the shorter interval on ties. Never bridge a ten-minute gap.
-                first = samples.reversed().filter {
-                    let age = date.timeIntervalSince($0.date)
-                    return age >= kind.minimum && age < Self.shortGap
-                }.min { abs($0.date.timeIntervalSince(target)) < abs($1.date.timeIntervalSince(target)) }
-            } else {
-                first = samples.first
+            // Both readings end at this fetch. A long absence may still inform the
+            // weekly forecast, but it must not masquerade as recent activity.
+            rates.recent[kind] = rate(kind, minimum: kind.recentMinimum, target: kind.recentTarget,
+                                      limit: kind.isShort ? Self.shortGap : kind.recentTarget + 5 * 60)
+            rates.forecast[kind] = rate(kind, minimum: kind.forecastMinimum, target: kind.forecastTarget)
+        }
+
+        private func rate(_ kind: WindowKind, minimum: TimeInterval, target: TimeInterval,
+                          limit: TimeInterval = .infinity) -> UsageRate? {
+            guard let last = samples.last else { return nil }
+            var closest: Sample?
+            var distance = TimeInterval.infinity
+            // Newest first so an equal distance favors the shorter interval.
+            for sample in samples.reversed() {
+                let age = last.date.timeIntervalSince(sample.date)
+                if age >= limit { break }
+                guard age >= minimum else { continue }
+                let delta = abs(age - target)
+                if delta >= distance { break }
+                closest = sample
+                distance = delta
             }
-            guard let first else { return nil }
-            let elapsed = date.timeIntervalSince(first.date)
-            guard elapsed >= kind.minimum else { return nil }
-            // Keep the corrected measurement, but never report negative spending.
-            let spent = max(0, first.remaining - window.remainingPercent)
-            return UsageRate(value: spent * kind.rateUnit / elapsed,
-                             interval: elapsed)
+            guard let closest else { return nil }
+            let elapsed = last.date.timeIntervalSince(closest.date)
+            let spent = max(0, closest.remaining - last.remaining)
+            return UsageRate(value: spent * kind.rateUnit / elapsed, interval: elapsed)
         }
     }
 
@@ -153,12 +169,12 @@ struct UsageHistory: Codable {
 
     init() {}
 
-    mutating func record(_ snapshot: UsageSnapshot, pool: AntigravityPool?) -> [WindowKind: UsageRate] {
+    mutating func record(_ snapshot: UsageSnapshot, pool: AntigravityPool?) -> UsageRates {
         // A quota response can outlive the optional account lookup. Leave verified
         // samples untouched until a subsequent response establishes ownership.
         if owner != nil, snapshot.historyAccount == nil {
             prune(at: snapshot.fetchedAt)
-            if canPersist { return [:] }
+            if canPersist { return UsageRates() }
         }
         let fingerprint = snapshot.historyAccount?.fingerprint(salt: salt)
         if owner != fingerprint || self.pool != pool
@@ -168,7 +184,7 @@ struct UsageHistory: Codable {
         }
         self.pool = pool
         plan = snapshot.planName ?? plan
-        var rates: [WindowKind: UsageRate] = [:]
+        var rates = UsageRates()
         // A partial response must not erase a temporarily missing window.
         if series.keys.contains(where: { snapshot.window($0) == nil }) {
             prune(at: snapshot.fetchedAt)
@@ -178,7 +194,7 @@ struct UsageHistory: Codable {
                 series[window.kind] = nil
                 continue
             }
-            rates[window.kind] = series[window.kind, default: Series()].record(window, at: snapshot.fetchedAt)
+            series[window.kind, default: Series()].record(window, at: snapshot.fetchedAt, rates: &rates)
         }
         return rates
     }

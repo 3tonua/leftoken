@@ -43,10 +43,12 @@ and keep Antigravity running to see its limits. To see the welcome window again,
   If the fill stops left of the dot, you are spending faster than that.
 - Tools with a single window show one continuous arc.
 - Click an icon for exact percentages, reset times and a forecast of when your quota will run out.
-  The lightning bolt shows recent spending per hour (sample closest to 5 minutes ago) or per day (last 24 hours for weekly limits).
-  Hover over it to see the actual sample period. Until there are 3 minutes or 3 hours of data respectively,
-  the dial and popover use the average since the window began, marked **Avg** when the start is known.
-  The forecast appears only once a recent rate is available.
+  The lightning bolt and needle show recent usage. Hourly rates look back about 5 minutes
+  (minimum 3 minutes), daily rates for weekly quotas about 2 hours (minimum 1 hour).
+  Until enough samples arrive, **Avg** shows the average since the window began if its start is known.
+  Forecasts use longer periods, about 30 minutes for hourly rates (minimum 15 minutes)
+  and up to 24 hours for weekly quotas (minimum 3 hours). A forecast can remain visible while
+  the needle is at zero. Hover over either reading to see its exact measurement period.
 - **Budget** shows how fast you can spend the remaining quota until reset. It uses the same
   measurement time as the forecast and the adaptive dial. Green means within budget,
   yellow up to 25% over, red more than 25% over. Gray means no measured change or no budget yet.
@@ -65,9 +67,12 @@ and keep Antigravity running to see its limits. To see the welcome window again,
   Hover for the measured rate, budget and scale maximum. Click to see both quotas.
   A dim dial without a needle is waiting for measurements. A full-color red dial without a needle
   means the limit is exhausted. On an error the last reading is dimmed.
-  - **Automatic** uses 150% of the evenly distributed rate, so the dial ends at 30%/h or about 21.4%/day.
-  - **Adaptive** uses 150% of the remaining budget and falls back to Automatic without a reset time.
-  - **Custom** lets you set separate hourly and daily maximums from 5 to 100. Higher rates pin the needle
+  - **Automatic** puts an even pace at the center (20%/h for a 5-hour quota or about 14.3%/day
+    for a weekly quota). The scale ends at 60%/h or about 42.9%/day.
+  - **Adaptive** centers the needle on the remaining budget and falls back to Automatic without one.
+    Both scales use steps of 0, 0.25, 0.5, 0.75, 1, 1.25, 1.5, 2 and 3 times the center rate.
+    Any measurable spending moves the needle at least one step.
+  - **Custom** uses a linear scale with separate hourly and daily maximums from 5 to 100. Higher rates pin the needle
     at the right edge. If a tool has only one window, the dial uses that window and its corresponding scale.
 - Prefer a quieter look? Set **Ring colors** to Monochrome: the arcs take the logo's color (for example, white),
   and the fill alone shows what is left.
@@ -94,7 +99,7 @@ Leftoken reads your existing sign-ins (for example, Claude Code's token in the K
 **only on your Mac**, and sends them only to that tool's own usage endpoint. It never stores your tokens and never sends them anywhere else.
 It also never refreshes or changes them, so it cannot sign you out of your tools.
 
-For the speedometer, Leftoken keeps up to 24 hours of measurements in local preferences per tool
+For the speedometer, Leftoken keeps up to 35 minutes of short-window history and 24 hours of weekly history per tool in local preferences
 (percentages, timestamps, reset times, plan and quota pool). Startup and automatic polling prune older
 readings even for disabled tools. To keep accounts separate, Leftoken stores a salted fingerprint
 derived from the local sign-in or the existing Antigravity status response. For Claude Code, it reads

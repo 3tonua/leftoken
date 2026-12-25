@@ -41,3 +41,12 @@ public enum ResetTimeFormatter {
         return date.formatted(style)
     }
 }
+
+/// Elapsed measurement periods, rounded to a minute in labels and a second in help.
+public enum MeasurementPeriodFormatter {
+    public static func string(_ interval: TimeInterval, precise: Bool = false) -> String {
+        let seconds = precise ? Int(interval.rounded()) : Int((interval / 60).rounded()) * 60
+        let parts = [(seconds / 3600, "h"), (seconds / 60 % 60, "m"), (seconds % 60, "s")]
+        return parts.filter { $0.0 > 0 }.map { String($0.0) + $0.1 }.joined(separator: " ")
+    }
+}

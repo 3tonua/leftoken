@@ -8,8 +8,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "6.0"
-    MARKETING_VERSION: "0.6.0"
-    CURRENT_PROJECT_VERSION: "17"
+    MARKETING_VERSION: "0.6.1"
+    CURRENT_PROJECT_VERSION: "18"
 
 packages:
   LeftokenCore:

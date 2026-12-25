@@ -336,12 +336,13 @@ extension ClaudeProviderTests {
         await store.refreshAll()
         #expect(store.state(for: .claude).snapshot == nil)
         await store.refreshAll()
-        #expect(store.state(for: .claude).rates[.weekly]?.value == 24)
+        #expect(store.state(for: .claude).forecastRates[.weekly]?.value == 24)
         try writeLogin("B", token: "other")
         clock.withLock { $0 = t + 21600 }
         await store.refreshAll()
         #expect(store.state(for: .claude).snapshot?.weeklyWindow?.remainingPercent == 80)
         #expect(store.state(for: .claude).rates.isEmpty)
+        #expect(store.state(for: .claude).forecastRates.isEmpty)
     }
 
     @Test @MainActor func lostCredentialsClearOldLimits() async throws {

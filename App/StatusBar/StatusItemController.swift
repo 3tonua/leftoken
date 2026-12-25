@@ -118,12 +118,15 @@ final class StatusItemController: NSObject {
         if layout.exhausted { return "\(kind.displayName) limit reached" }
         let unit = kind == .weekly ? "%/day" : "%/h"
         func format(_ value: Double) -> String {
-            value.formatted(.number.precision(.fractionLength(0...2))) + unit
+            if value > 0 && value < 0.01 { return "<" + 0.01.formatted() + unit }
+            return value.formatted(.number.precision(.fractionLength(0...2))) + unit
         }
         let label = layout.usesWindowAverage ? "Average since window start" : (layout.dimmed ? "Last speed" : "Speed")
-        let speed = layout.rate.map { "\(label): \(format($0))" } ?? "Collecting usage data"
+        let period = layout.recentInterval.map { " (" + MeasurementPeriodFormatter.string($0) + ")" } ?? ""
+        let speed = layout.rate.map { "\(label)\(period): \(format($0))" } ?? "Collecting usage data"
         let budget = layout.budget.map { "\nBudget: \(format($0))" } ?? ""
-        return speed + budget + "\nScale maximum: " + format(layout.maximum)
+        let center = layout.scale == .custom ? "" : "\nScale center: " + format(layout.maximum / 3)
+        return speed + budget + center + "\nScale maximum: " + format(layout.maximum)
     }
 
     func remove() {

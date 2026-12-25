@@ -202,14 +202,18 @@ struct SettingsView: View {
         Picker("Scale", selection: $settings.speedScale) {
             ForEach(SpeedometerScale.allCases, id: \.self) { Text($0.rawValue.capitalized).tag($0) }
         }
+        .help(settings.speedScale == .custom
+              ? "Linear scale up to your chosen maximum."
+              : "The nonlinear dial reaches 3× the center rate. Any measured usage moves the needle off zero.")
         switch settings.speedScale {
         case .automatic:
             let normal = SpeedometerScale.normalRate(for: weekly ? .weekly : .fiveHour)
             let format = FloatingPointFormatStyle<Double>.number.precision(.fractionLength(0...1))
-            LabeledContent("Normal rate", value: normal.formatted(format) + unit)
-            LabeledContent("Maximum rate", value: (normal * 1.5).formatted(format) + unit)
+            let maximum = SpeedometerScale.automatic.maximum(for: weekly ? .weekly : .fiveHour, budget: nil, custom: 0)
+            LabeledContent("Center (even pace)", value: normal.formatted(format) + unit)
+            LabeledContent("Maximum rate", value: maximum.formatted(format) + unit)
         case .adaptive:
-            Text("The scale ends at 150% of each tool’s remaining budget. Without a reset time it uses Automatic.")
+            Text("The center follows each tool’s budget, with a maximum of 3× the budget. Without a budget the dial uses Automatic.")
                 .font(.caption).foregroundStyle(.secondary)
         case .custom:
             let maximum = weekly ? $settings.dailyMaximum : $settings.hourlyMaximum

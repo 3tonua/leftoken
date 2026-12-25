@@ -7,6 +7,7 @@ import Observation
 public final class UsageStore {
     public struct ProviderState: Equatable, Sendable {
         public fileprivate(set) var rates: [WindowKind: UsageRate] = [:]
+        public fileprivate(set) var forecastRates: [WindowKind: UsageRate] = [:]
         public var snapshot: UsageSnapshot?
         /// Short title of the last error (`nil` after a success).
         public var lastError: String?
@@ -70,9 +71,12 @@ public final class UsageStore {
         defaults.set(data, forKey: key)
     }
 
-    private func record(_ snapshot: UsageSnapshot, provider: any Provider) -> [WindowKind: UsageRate] {
+    private func record(_ snapshot: UsageSnapshot, provider: any Provider) -> UsageRates {
         if provider is MockProvider {
-            return [.fiveHour: UsageRate(value: 30, interval: 300), .weekly: UsageRate(value: 10, interval: 86400)]
+            return UsageRates(
+                recent: [.fiveHour: UsageRate(value: 30, interval: 300), .weekly: UsageRate(value: 10, interval: 7200)],
+                forecast: [.fiveHour: UsageRate(value: 25, interval: 1800), .weekly: UsageRate(value: 12, interval: 86400)]
+            )
         }
         let id = provider.id
         let rates = histories[id, default: UsageHistory()].record(snapshot, pool: (provider as? AntigravityProvider)?.pool)
@@ -148,6 +152,7 @@ public final class UsageStore {
                 historyDefaults?.removeObject(forKey: Self.historyKey(id))
             }
             state.rates = [:]
+            state.forecastRates = [:]
             state.snapshot = nil
         }
         state.isRefreshing = false
@@ -155,7 +160,9 @@ public final class UsageStore {
         switch result {
         case .success(let snapshot):
             if !(provider is MockProvider) { cooldowns[id] = nil }
-            state.rates = record(snapshot, provider: provider)
+            let rates = record(snapshot, provider: provider)
+            state.rates = rates.recent
+            state.forecastRates = rates.forecast
             state.snapshot = snapshot
             state.lastError = nil
             state.lastErrorHelp = nil

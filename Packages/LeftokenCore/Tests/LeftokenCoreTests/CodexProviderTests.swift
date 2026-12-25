@@ -148,7 +148,7 @@ private final class FakeTransport: HTTPTransport, @unchecked Sendable {
         await second.refreshAll()
         let state = second.state(for: .codex)
         #expect(state.snapshot?.weeklyWindow?.remainingPercent == 50)
-        #expect(state.rates[.weekly]?.value == (same ? 320 : nil))
+        #expect(state.forecastRates[.weekly]?.value == (same ? 320 : nil))
     }
 
     @Test func sharedWorkspaceDistinguishesMembersButIgnoresTokenRenewals() async throws {

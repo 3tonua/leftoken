@@ -24,7 +24,7 @@ struct UsagePopoverView: View {
                     ForEach(snapshot.windows, id: \.kind) { window in
                         WindowRow(window: window, now: fixedNow ?? context.date,
                                   fetchedAt: snapshot.fetchedAt, isStale: state.isStale,
-                                  recentRate: state.rates[window.kind])
+                                  recentRate: state.rates[window.kind], forecastRate: state.forecastRates[window.kind])
                     }
                     .opacity(state.isStale ? 0.5 : 1)
                 } else if state.lastError == nil {
@@ -175,6 +175,7 @@ private struct WindowRow: View {
     /// The last fetch failed: no projection from old numbers.
     let isStale: Bool
     let recentRate: UsageRate?
+    let forecastRate: UsageRate?
     private var rate: UsageRate? { recentRate ?? window.averageRate(fetchedAt: fetchedAt) }
     @Environment(\.colorScheme) private var colorScheme
 
@@ -212,8 +213,10 @@ private struct WindowRow: View {
                 if fresh, window.remainingPercent > 0 {
                     speedometer
                 }
-                if let projection = projectionText {
+                if let forecastRate, let projection = projectionText(forecastRate) {
                     Text(projection)
+                        .help("Forecast based on " + formatted(forecastRate.value) + rateUnit
+                              + " over " + period(forecastRate))
                 }
             }
             .font(.caption)
@@ -221,20 +224,21 @@ private struct WindowRow: View {
         }
     }
 
+    private var rateUnit: String { window.kind == .weekly ? "%/day" : "%/h" }
+
     private var speedometer: some View {
-        let unit = window.kind == .weekly ? "%/day" : "%/h"
         let budget = window.budget(now: fetchedAt)
         return HStack {
             HStack(spacing: 3) {
                 Image(systemName: "bolt.fill")
-                Text((recentRate == nil && rate != nil ? "Avg " : "") + (rate.map { formatted($0.value) } ?? "—") + unit)
+                Text((recentRate == nil && rate != nil ? "Avg " : "") + (rate.map { formatted($0.value) } ?? "—") + rateUnit)
             }
             .fontWeight(.semibold)
             .foregroundStyle(rateColor(budget))
             .help(rateHelp)
             Spacer()
             if let budget {
-                Text("Budget " + formatted(budget) + unit)
+                Text("Budget " + formatted(budget) + rateUnit)
                     .help("Average rate you can use until the reset.")
             }
         }
@@ -249,11 +253,14 @@ private struct WindowRow: View {
 
     private var rateHelp: String {
         guard let rate else {
-            return window.kind == .weekly ? "Needs at least 3 hours of data." : "Needs at least 3 minutes of data."
+            return window.kind == .weekly ? "Needs at least 1 hour of data." : "Needs at least 3 minutes of data."
         }
         if recentRate == nil { return "Average since the start of this window." }
-        let duration = TimeRemainingFormatter.string(until: fetchedAt, now: fetchedAt - rate.interval)
-        return "Average usage over the last \(duration)."
+        return "Average usage over the last " + period(rate) + "."
+    }
+
+    private func period(_ rate: UsageRate) -> String {
+        MeasurementPeriodFormatter.string(rate.interval, precise: true)
     }
 
     private func rateColor(_ budget: Double?) -> Color {
@@ -267,16 +274,16 @@ private struct WindowRow: View {
         }
     }
 
-    private var projectionText: String? {
+    private func projectionText(_ forecast: UsageRate) -> String? {
         guard fresh, window.remainingPercent > 0 else { return nil }
-        if rate?.value == 0 { return recentRate == nil ? "No usage this window" : "No recent usage" }
-        // The dial can use a window average while recent measurements accumulate.
-        let projection = recentRate?.projection(for: window, fetchedAt: fetchedAt)
-        switch projection {
+        let span = MeasurementPeriodFormatter.string(forecast.interval)
+        if forecast.value == 0 { return "No net usage over \(span)" }
+        switch forecast.projection(for: window, fetchedAt: fetchedAt) {
         case .lastsUntilReset:
-            return "At this pace: lasts until the reset"
+            return "\(span) pace: lasts until the reset"
         case .runsOut(let date) where date > now:
-            return "At this pace: runs out in \(TimeRemainingFormatter.string(until: date, now: now)) · \(ResetTimeFormatter.string(date, now: now))"
+            let remaining = TimeRemainingFormatter.string(until: date, now: now)
+            return "\(span) pace: \(remaining) left · \(ResetTimeFormatter.string(date, now: now))"
         default:
             return nil
         }

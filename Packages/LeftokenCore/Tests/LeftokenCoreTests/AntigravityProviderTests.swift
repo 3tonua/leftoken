@@ -157,10 +157,10 @@ private final class PortTransport: HTTPTransport, @unchecked Sendable {
         _ = await poll(175, status: 200)
         let partial = await poll(178, status: 503)
         #expect(partial.snapshot?.windows.count == 2)
-        #expect(partial.rates.isEmpty)
+        #expect(partial.rates.isEmpty && partial.forecastRates.isEmpty)
         let verified = await poll(180, status: 200)
         #expect(verified.rates[.fiveHour]?.interval == 300)
-        #expect(verified.rates[.weekly]?.interval == 10800)
+        #expect(verified.forecastRates[.weekly]?.interval == 10800)
     }
 
     @Test func findsWorkingPortAndRemembersIt() async throws {

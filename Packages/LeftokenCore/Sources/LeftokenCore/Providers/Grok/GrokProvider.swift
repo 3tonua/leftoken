@@ -1,12 +1,13 @@
 import Foundation
 import os
 
-/// Personal Grok CLI sign-in. Never refresh credentials or use the additional spending budget.
+/// Personal Grok CLI sign-in. Only the CLI can renew its own credentials.
 public final class GrokProvider: Provider {
     public let id = ProviderID.grok
     static let signInHint = "Run `grok login --oauth` in Terminal, then click Refresh."
     private let file: URL
     private let transport: any HTTPTransport
+    private let renewal: GrokSessionRenewal?
     private let backoff = FetchBackoff()
     private let account = OSAllocatedUnfairLock(initialState: (id: String?.none, revision: UUID()))
     var credentialRevision: UUID { account.withLock { $0.revision } }
@@ -15,10 +16,11 @@ public final class GrokProvider: Provider {
 
     public convenience init() {
         self.init(file: Self.authFile(in: FileManager.default.homeDirectoryForCurrentUser),
-                  transport: URLSessionTransport(allowRedirects: false))
+                  transport: URLSessionTransport(allowRedirects: false), renewal: .shared)
     }
 
-    init(file: URL, transport: any HTTPTransport) {
+    init(file: URL, transport: any HTTPTransport, renewal: GrokSessionRenewal? = nil) {
+        self.renewal = renewal
         self.file = file
         self.transport = transport
     }
@@ -53,7 +55,10 @@ public final class GrokProvider: Provider {
             if let previous = $0.id, previous != login.user_id { $0.revision = UUID() }
             $0.id = login.user_id
         }
-        guard let expiry = Self.date(login.expires_at), expiry > now else {
+        guard let expiry = Self.date(login.expires_at) else {
+            throw ProviderError.notAuthenticated(hint: Self.signInHint)
+        }
+        guard expiry > now else {
             throw ProviderError.tokenExpired(hint: Self.signInHint)
         }
         var request = URLRequest(url: URL(string: "https://cli-chat-proxy.grok.com/v1/billing?format=credits")!)
@@ -67,7 +72,22 @@ public final class GrokProvider: Provider {
     public func fetch(_ trigger: FetchTrigger) async throws -> UsageSnapshot {
         let now = Date.now
         try backoff.check(trigger, now: now)
-        let login = try request(now: now)
+        var rejected: String?
+        do {
+            let login = try request(now: now)
+            rejected = login.request.value(forHTTPHeaderField: "Authorization")
+            return try await fetchUsage(login)
+        } catch ProviderError.tokenExpired {
+            await renewal?.attempt()
+            let updated = try request(now: .now)
+            guard updated.request.value(forHTTPHeaderField: "Authorization") != rejected else {
+                throw ProviderError.tokenExpired(hint: Self.signInHint)
+            }
+            return try await fetchUsage(updated)
+        }
+    }
+
+    private func fetchUsage(_ login: (request: URLRequest, account: HistoryAccount?)) async throws -> UsageSnapshot {
         let (body, response) = try await transport.data(for: login.request)
         switch response.statusCode {
         case 200:
@@ -76,7 +96,7 @@ public final class GrokProvider: Provider {
             snapshot.historyAccount = login.account
             return snapshot
         case 401, 403: throw ProviderError.tokenExpired(hint: Self.signInHint)
-        case 429: throw backoff.recordRateLimit(response, now: now)
+        case 429: throw backoff.recordRateLimit(response, now: .now)
         default: throw ProviderError.http(status: response.statusCode)
         }
     }

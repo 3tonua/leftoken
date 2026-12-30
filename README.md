@@ -97,7 +97,7 @@ macOS asks for permission the first time you turn one on.
 
 Leftoken reads your existing sign-ins (for example, Claude Code's token in the Keychain or `~/.codex/auth.json`)
 **only on your Mac**, and sends them only to that tool's own usage endpoint. It never stores your tokens and never sends them anywhere else.
-It also never refreshes or changes them, so it cannot sign you out of your tools.
+Leftoken never writes credential files. For Grok, the installed CLI can renew its own sign-in as described below.
 
 For the speedometer, Leftoken keeps up to 35 minutes of short-window history and 24 hours of weekly history per tool in local preferences
 (percentages, timestamps, reset times, plan and quota pool). Startup and automatic polling prune older
@@ -115,6 +115,12 @@ check the top-level `chatgpt_base_url` in Codex’s `config.toml`. Leftoken neve
 
 Grok uses the personal Grok CLI sign-in in `~/.grok/auth.json` and only contacts
 `https://cli-chat-proxy.grok.com/v1/billing?format=credits`, with redirects disabled.
+If the token expires or billing returns 401 or 403, Leftoken runs `grok models` in the background
+at most once every 10 minutes. This lists models without sending a prompt. The CLI handles renewal,
+and Leftoken rereads the file before retrying billing with an updated token.
+Automatic renewal requires a native or Universal Grok CLI. On Apple silicon, Leftoken skips
+Intel-only binaries to avoid launching Rosetta. It also skips scripts and unrecognized executables.
+If no compatible CLI is found, Leftoken can still read usage while the current sign-in is valid.
 The single ring shows the weekly allowance shared by Grok and Grok Build. It excludes prepaid credits
 and monthly additional spending. For a fresh unified week with matching active billing dates and no
 reported usage fields, Leftoken interprets the omitted percentage as zero used.
@@ -143,7 +149,7 @@ is fixed (or click Refresh).
 - **Keychain access needed** (only with **Ask macOS for access**). Click Refresh and choose **Always Allow** in the
   macOS prompt. Claude Code rewrites its Keychain item when it renews its sign-in, which undoes an earlier Always Allow;
   Leftoken then waits for your click instead of showing the prompt by itself. The default setting avoids this.
-- **Grok sign-in missing or expired.** Run `grok login --oauth` in Terminal with your personal account,
+- **Grok sign-in missing or expired.** If automatic renewal fails, run `grok login --oauth` in Terminal with your personal account,
   then click Refresh. Compare the weekly reading with [Grok Billing](https://grok.com/dashboard/billing).
 - **Antigravity is not running.** Its limits come from the running app; open Antigravity.
 - **No icons in the menu bar.** On a MacBook with a notch, macOS hides menu bar icons that don't fit beside it,

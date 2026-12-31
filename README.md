@@ -49,6 +49,14 @@ and keep Antigravity running to see its limits. To see the welcome window again,
   Forecasts use longer periods, about 30 minutes for hourly rates (minimum 15 minutes)
   and up to 24 hours for weekly quotas (minimum 3 hours). A forecast can remain visible while
   the needle is at zero. Hover over either reading to see its exact measurement period.
+- Each chart shows remaining quota (0–100%) over the full window, from its start to reset.
+  The dot marks the latest reading. The dashed line shows steady spending from 100% to 0% at reset.
+  Green shading above the dashed line shows spare quota. Red shading below it shows excess spending.
+  The horizontal axis shows local clock times for short windows and weekdays for weekly limits.
+  Hover over the line to see the nearest reading's local time, remaining quota and difference
+  from steady spending in percentage points (pp). A positive value means spare quota.
+  Charts need fresh data, a known reset and two readings at different times. The line connects observations,
+  so changes during sleep or offline periods may have happened anywhere between readings.
 - **Budget** shows how fast you can spend the remaining quota until reset. It uses the same
   measurement time as the forecast and the adaptive dial. Green means within budget,
   yellow up to 25% over, red more than 25% over. Gray means no measured change or no budget yet.
@@ -99,8 +107,10 @@ Leftoken reads your existing sign-ins (for example, Claude Code's token in the K
 **only on your Mac**, and sends them only to that tool's own usage endpoint. It never stores your tokens and never sends them anywhere else.
 Leftoken never writes credential files. For Grok, the installed CLI can renew its own sign-in as described below.
 
-For the speedometer, Leftoken keeps up to 35 minutes of short-window history and 24 hours of weekly history per tool in local preferences
-(percentages, timestamps, reset times, plan and quota pool). Startup and automatic polling prune older
+Leftoken keeps up to 35 minutes of short-window samples and 24 hours of weekly samples for speed and forecasts.
+Charts keep readings for the current quota window (up to five hours, a day or a week).
+Both histories use local preferences per tool and include percentages, timestamps, reset times, plan and quota pool.
+Startup and automatic polling prune older
 readings even for disabled tools. To keep accounts separate, Leftoken stores a salted fingerprint
 derived from the local sign-in or the existing Antigravity status response. For Claude Code, it reads
 the account and organization UUIDs from the local Claude configuration. No email address or raw

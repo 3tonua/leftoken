@@ -24,7 +24,9 @@ struct UsagePopoverView: View {
                     ForEach(snapshot.windows, id: \.kind) { window in
                         WindowRow(window: window, now: fixedNow ?? context.date,
                                   fetchedAt: snapshot.fetchedAt, isStale: state.isStale,
-                                  recentRate: state.rates[window.kind], forecastRate: state.forecastRates[window.kind])
+                                  recentRate: state.rates[window.kind],
+                                  forecastRate: state.forecastRates[window.kind],
+                                  trend: store.trend(for: id, window: window.kind))
                     }
                     .opacity(state.isStale ? 0.5 : 1)
                 } else if state.lastError == nil {
@@ -176,6 +178,8 @@ private struct WindowRow: View {
     let isStale: Bool
     let recentRate: UsageRate?
     let forecastRate: UsageRate?
+    let trend: UsageTrend?
+    @State private var hoverFraction: Double?
     private var rate: UsageRate? { recentRate ?? window.averageRate(fetchedAt: fetchedAt) }
     @Environment(\.colorScheme) private var colorScheme
 
@@ -221,7 +225,143 @@ private struct WindowRow: View {
             }
             .font(.caption)
             .foregroundStyle(.secondary)
+            if fresh, let trend, let reset = window.resetsAt {
+                historyChart(trend, reset: reset)
+            }
         }
+    }
+
+    private func historyChart(_ trend: UsageTrend, reset: Date) -> some View {
+        let divisions = window.kind == .weekly ? 7 : (window.kind == .daily ? 6 : 5)
+        let interval = window.kind.duration / Double(divisions)
+        let weekly = window.kind == .weekly
+        let duration = TimeRemainingFormatter.string(until: fetchedAt, now: trend.start)
+        var summary = "Remaining over \(duration): \(formatted(trend.initialRemaining))% → \(formatted(window.remainingPercent))%."
+        if let expected = window.expectedRemainingPercent(now: fetchedAt) {
+            summary += "\nDashed line: \(formatted(expected))% left at a steady pace. \(paceText(expected: expected))."
+        }
+        let selected = hoverFraction.flatMap { trend.nearest(to: $0) }
+        return Canvas { context, size in
+            let width = size.width - 18
+            let height = size.height - 19
+            var grid = Path()
+            for tick in 0...divisions {
+                let x = 9 + width * CGFloat(tick) / CGFloat(divisions)
+                grid.move(to: CGPoint(x: x, y: 4))
+                grid.addLine(to: CGPoint(x: x, y: height + 4))
+                // Use the same elapsed-time scale as the samples, including across DST changes.
+                let date = reset - Double(divisions - tick) * interval
+                let title = weekly
+                    ? date.formatted(.dateTime.weekday(.abbreviated))
+                    : String(format: "%02d:%02d", Calendar.current.component(.hour, from: date),
+                             Calendar.current.component(.minute, from: date))
+                let label = Text(verbatim: title).font(.caption2.monospacedDigit()).foregroundColor(.secondary)
+                let resolved = context.resolve(label)
+                let half = resolved.measure(in: size).width / 2
+                let center = min(max(x, half), size.width - half)
+                context.draw(resolved, at: CGPoint(x: center, y: size.height - 6))
+            }
+            grid.move(to: CGPoint(x: 9, y: height + 4))
+            grid.addLine(to: CGPoint(x: width + 9, y: height + 4))
+            context.stroke(grid, with: .color(.secondary.opacity(0.22)), lineWidth: 0.7)
+            // Anchor the reference to the whole window, even when history starts late.
+            var pace = Path()
+            pace.move(to: CGPoint(x: 9, y: 4))
+            pace.addLine(to: CGPoint(x: width + 9, y: height + 4))
+            var line = Path()
+            for (index, point) in trend.points.enumerated() {
+                let position = CGPoint(x: 9 + point.x * width, y: 4 + point.y * height)
+                if index == 0 { line.move(to: position) } else { line.addLine(to: position) }
+            }
+            if let first = trend.points.first, let last = trend.points.last {
+                // Close along the pace line only over the observed interval.
+                var area = line
+                area.addLine(to: CGPoint(x: 9 + last.x * width, y: 4 + last.x * height))
+                area.addLine(to: CGPoint(x: 9 + first.x * width, y: 4 + first.x * height))
+                area.closeSubpath()
+
+                // Clipping both triangles to the same path handles every crossing.
+                var shading = context
+                shading.clip(to: area, style: FillStyle(eoFill: true))
+                var above = pace
+                above.addLine(to: CGPoint(x: 9 + width, y: 4))
+                above.closeSubpath()
+                var below = pace
+                below.addLine(to: CGPoint(x: 9, y: 4 + height))
+                below.closeSubpath()
+                shading.fill(above, with: .color(.green.opacity(0.36)))
+                shading.fill(below, with: .color(.red.opacity(0.36)))
+            }
+            context.stroke(pace, with: .color(.primary.opacity(0.48)),
+                           style: StrokeStyle(lineWidth: 1, lineCap: .round, dash: [4, 4]))
+            let ink = GraphicsContext.Shading.color(Color.blue)
+            context.stroke(line, with: ink, style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
+            if let end = line.currentPoint {
+                context.fill(Path(ellipseIn: CGRect(x: end.x - 2.5, y: end.y - 2.5, width: 5, height: 5)), with: ink)
+            }
+            if let selected {
+                let x = 9 + selected.x * width
+                let y = 4 + selected.y * height
+                var guide = Path()
+                guide.move(to: CGPoint(x: x, y: 4))
+                guide.addLine(to: CGPoint(x: x, y: height + 4))
+                context.stroke(guide, with: .color(Color.blue.opacity(0.65)), lineWidth: 1)
+                let marker = Path(ellipseIn: CGRect(x: x - 3, y: y - 3, width: 6, height: 6))
+                context.fill(marker, with: .color(.white))
+                context.stroke(marker, with: ink, lineWidth: 1.5)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: 56)
+        .overlay {
+            GeometryReader { proxy in
+                Color.clear.contentShape(Rectangle())
+                    .onContinuousHover { phase in
+                        guard case let .active(location) = phase, proxy.size.width > 18,
+                              let first = trend.points.first, let last = trend.points.last else {
+                            hoverFraction = nil
+                            return
+                        }
+                        let width = proxy.size.width - 18
+                        let x = location.x - 9
+                        // Include the endpoint markers, but never inspect the future.
+                        hoverFraction = x >= first.x * width - 3 && x <= last.x * width + 3
+                            ? Double(x / width) : nil
+                    }
+                if let selected {
+                    reading(selected)
+                        .frame(maxWidth: .infinity, alignment: selected.x < 0.5 ? .trailing : .leading)
+                        .allowsHitTesting(false)
+                }
+            }
+        }
+        .onDisappear { hoverFraction = nil }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(summary))
+    }
+
+    private func reading(_ point: UsageTrend.Point) -> some View {
+        let delta = (point.deviation * 10).rounded() / 10
+        let sign = delta > 0 ? "+" : "−"
+        let comparison = delta == 0 ? "On pace" : "\(sign)\(formatted(abs(delta))) pp vs pace"
+        let tint: Color = delta == 0 ? .secondary : (delta > 0
+            ? (colorScheme == .dark ? .green : Color(red: 0.02, green: 0.45, blue: 0.19))
+            : (colorScheme == .dark ? .red : Color(red: 0.78, green: 0.12, blue: 0.1)))
+        return VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 6) {
+                Text(ResetTimeFormatter.string(point.date, now: now))
+                Text("\(formatted(point.remaining))% left").bold()
+            }
+            Text(comparison).foregroundStyle(tint).fontWeight(.semibold)
+        }
+        .font(.caption.monospacedDigit())
+        .lineLimit(1)
+        .minimumScaleFactor(0.8)
+        .padding(.horizontal, 7)
+        .frame(width: 116, height: 40, alignment: .leading)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 7))
+        .overlay(RoundedRectangle(cornerRadius: 7).stroke(.secondary.opacity(0.25)))
+        .shadow(color: .black.opacity(0.12), radius: 3, y: 1)
     }
 
     private var rateUnit: String { window.kind == .weekly ? "%/day" : "%/h" }

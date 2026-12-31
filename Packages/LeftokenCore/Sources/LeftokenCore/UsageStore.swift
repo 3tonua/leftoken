@@ -88,6 +88,11 @@ public final class UsageStore {
         states[id] ?? ProviderState()
     }
 
+    public func trend(for id: ProviderID, window: WindowKind) -> UsageTrend? {
+        guard let snapshot = states[id]?.snapshot else { return nil }
+        return histories[id]?.trend(for: window, snapshot: snapshot)
+    }
+
     /// Only explicitly retained adapters may keep snapshots and finish outstanding requests.
     public func setProviders(_ replacements: [any Provider], retaining ids: Set<ProviderID> = []) {
         let replacing = Set(replacements.map(\.id))
